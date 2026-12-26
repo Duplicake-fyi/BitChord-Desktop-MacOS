@@ -229,6 +229,43 @@ class DesktopPersistence internal constructor(internal val preferences: Preferen
     fun saveString(key: String, value: String) =
         DesktopPreferenceChunks.write(preferences, key, value)
 
+    private fun secretAttributes(key: String) = mapOf("application" to "bitchord", "key" to key)
+
+    /**
+     * macOS keeps tokens and session cookies as 0600 files under Application Support via
+     * [DesktopSecretStore]. Older plaintext preference values are migrated on first read.
+     * Other platforms keep their existing preference storage.
+     */
+    fun secureString(key: String, default: String = ""): String {
+        if (!DesktopPlatform.isMac) return string(key, default)
+        val attributes = secretAttributes(key)
+        DesktopSecretStore.lookup(attributes)?.toString(StandardCharsets.UTF_8)?.let { return it }
+        val legacy = string(key, "")
+        if (legacy.isNotEmpty()) {
+            if (DesktopSecretStore.store("BitChord — $key", attributes, legacy.toByteArray(StandardCharsets.UTF_8))) {
+                DesktopPreferenceChunks.remove(preferences, key)
+            }
+            return legacy
+        }
+        return default
+    }
+
+    fun saveSecureString(key: String, value: String) {
+        if (!DesktopPlatform.isMac) {
+            saveString(key, value)
+            return
+        }
+        DesktopPreferenceChunks.remove(preferences, key)
+        val attributes = secretAttributes(key)
+        if (value.isEmpty()) {
+            DesktopSecretStore.remove(attributes)
+            return
+        }
+        if (!DesktopSecretStore.store("BitChord — $key", attributes, value.toByteArray(StandardCharsets.UTF_8))) {
+            saveString(key, value)
+        }
+    }
+
     /** A configured module index, when one is still set up. */
     fun moduleIndexUrl(): String =
         sourceConfigs().firstOrNull { it.kind == DesktopSourceKind.CUSTOM_MODULE }?.baseUrl.orEmpty()

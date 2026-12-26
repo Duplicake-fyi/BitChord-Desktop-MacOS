@@ -22,7 +22,8 @@ internal class DesktopUpdateService(
     private val downloader: DesktopUpdateDownloader = DesktopUpdateDownloader(),
     private val persistence: DesktopPersistence = DesktopPersistence(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val directory: Path = Path.of(System.getProperty("user.home"), ".cache", "bitchord", "updates"),
+    private val directory: Path = if (DesktopPlatform.isMac) DesktopPaths.caches.resolve("updates")
+        else Path.of(System.getProperty("user.home"), ".cache", "bitchord", "updates"),
     private val prepare: (UpdateInstallation, Path, String, String) -> DesktopPreparedUpdate = DesktopUpdateInstaller::prepare,
 ) {
     val canAutoInstall = DesktopUpdateInstaller.canInstall(installation)
@@ -146,7 +147,7 @@ internal class DesktopUpdateService(
     }
 
     fun showDownload() { state.value.file?.parent?.let(::showDirectory) }
-    fun showLogs() = showDirectory(DesktopUpdateDiagnostics.directory())
+    fun showLogs() = showDirectory(DesktopUpdateDiagnostics.directory(mac = DesktopPlatform.isMac))
     private fun showDirectory(path: Path) {
         scope.launch {
             runCatching { Files.createDirectories(path); java.awt.Desktop.getDesktop().open(path.toFile()) }
@@ -203,5 +204,8 @@ internal class DesktopUpdateService(
 
 internal object DesktopUpdateManager {
     // Filesystem/package ownership probes run on a worker, never during first composition.
-    val service by lazy { DesktopUpdateService(UpdateInstallation.detect()) }
+    // macOS builds are distributed as a DMG outside the Windows/Linux updater flow; updates are disabled.
+    val service: DesktopUpdateService? by lazy {
+        if (DesktopPlatform.isMac) null else DesktopUpdateService(UpdateInstallation.detect())
+    }
 }

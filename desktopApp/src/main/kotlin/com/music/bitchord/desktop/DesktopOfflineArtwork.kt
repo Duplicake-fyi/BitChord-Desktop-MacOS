@@ -32,17 +32,7 @@ internal object DesktopOfflineArtwork {
 
     /** Where cached offline covers live, created lazily on first write. */
     private val directory: Path by lazy {
-        val isWindows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-        val base = if (isWindows) {
-            val localAppData = System.getenv("LOCALAPPDATA")?.takeIf(String::isNotBlank)
-                ?: (System.getProperty("user.home") + "/AppData/Local")
-            Path.of(localAppData, "BitChord")
-        } else {
-            val xdgCache = System.getenv("XDG_CACHE_HOME")?.takeIf(String::isNotBlank)
-                ?: (System.getProperty("user.home") + "/.cache")
-            Path.of(xdgCache, "bitchord")
-        }
-        base.resolve("offline-artwork").also {
+        DesktopPaths.caches.resolve("offline-artwork").also {
             runCatching { Files.createDirectories(it) }
         }
     }

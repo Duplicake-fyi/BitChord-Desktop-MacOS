@@ -17,9 +17,7 @@ internal object DesktopAnalysisRuntime {
 
     /** Where unpacked resources live, alongside the desktop log. */
     private val home: Path by lazy {
-        val base = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
-            ?: "${System.getProperty("user.home")}/.local/share"
-        Path.of(base, "bitchord", "analysis")
+        DesktopPaths.data.resolve("analysis")
     }
 
     fun legacyHome(): Path = home

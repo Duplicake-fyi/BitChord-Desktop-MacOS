@@ -11,6 +11,7 @@ internal object DesktopSystemTheme {
     fun isDark(): Boolean = when {
         DesktopPlatform.isWindows -> windowsDark()
         DesktopPlatform.isLinux -> linuxDark()
+        DesktopPlatform.isMac -> macDark()
         else -> false
     }
 
@@ -18,6 +19,11 @@ internal object DesktopSystemTheme {
         DesktopPlatform.isWindows -> windowsAccentColor()
         DesktopPlatform.isLinux -> linuxAccentColor()
         else -> null
+    }
+
+    private fun macDark(): Boolean {
+        val style = command("defaults", "read", "-g", "AppleInterfaceStyle") ?: return false
+        return style.trim().equals("Dark", ignoreCase = true)
     }
 
     private fun windowsDark(): Boolean = runCatching {

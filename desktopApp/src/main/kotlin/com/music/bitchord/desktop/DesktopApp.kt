@@ -4821,7 +4821,8 @@ internal fun BitChordDesktopApp(
                         val pressed = event.type == KeyEventType.KeyDown
                         val shortcutKey = DesktopShortcutKey(
                             keyCode = event.key.nativeKeyCode,
-                            ctrl = event.isCtrlPressed,
+                            // macOS uses Command for the app-level shortcuts that are Ctrl elsewhere.
+                            ctrl = if (DesktopPlatform.isMac) event.isMetaPressed else event.isCtrlPressed,
                             alt = event.isAltPressed,
                             shift = event.isShiftPressed,
                             pressed = pressed,
@@ -4837,7 +4838,7 @@ internal fun BitChordDesktopApp(
                             ctrl = shortcutKey.ctrl,
                             alt = shortcutKey.alt,
                             shift = shortcutKey.shift,
-                            meta = event.isMetaPressed,
+                            meta = if (DesktopPlatform.isMac) false else event.isMetaPressed,
                             globalShortcut = DesktopShortcut.matching(
                                 shortcutKey.keyCode, shortcutKey.ctrl, shortcutKey.alt, shortcutKey.shift,
                             ) != null,
@@ -7499,13 +7500,21 @@ private fun DesktopSidebar(
                 }
                 Spacer(Modifier.height(if (linuxImmersive.active) 8.dp else 16.dp))
             } else if (linuxImmersive.active && linuxImmersive.theme.layout.hasLeading) {
-                // Top-left window controls sit in this corner: omit the BitChord logo and wordmark
-                // and shift the collapse toggle clear of the buttons in the shared header band.
+                // Top-left window controls sit in this corner: keep the brand mark and the
+                // collapse toggle clear of them in the same shared header band.
                 Row(
                     Modifier.fillMaxWidth().height(linuxImmersive.titleBarHeight),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Spacer(Modifier.width((linuxImmersive.leadingInset - 12.dp).coerceAtLeast(0.dp)))
+                    if (DesktopPlatform.isMac) {
+                        Image(
+                            painter = painterResource(Res.drawable.bitchord_logo_original),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(DesktopForeground),
+                            modifier = Modifier.width(24.dp).height(15.dp),
+                        )
+                    }
                     Spacer(Modifier.weight(1f))
                     IconButton(
                         onClick = onToggleCollapse,
@@ -8428,18 +8437,44 @@ internal fun DesktopFrame(
         windowFocused = windowFocused,
     )
     val linuxImmersiveActive = DesktopPlatform.isLinux && !useSystemTitleBar && !fullScreen
-    val linuxTitleBarHeight = DesktopLinuxCaptionMetrics.titleBarHeight(uiScalePercent)
-    val linuxLeadingInset = if (linuxImmersiveActive) {
-        DesktopLinuxCaptionMetrics.sideInset(linuxTheme.layout.leading.size, linuxTheme.style, uiScalePercent)
-    } else 0.dp
+    // On macOS the native traffic lights stay in the real title bar, which is transparent and
+    // extends the content underneath it. The same header band offsets reserve that space.
+    val macImmersiveActive = DesktopPlatform.isMac && !useSystemTitleBar && !fullScreen
+    val desktopImmersiveActive = linuxImmersiveActive || macImmersiveActive
+    val macImmersiveTheme = remember {
+        LinuxWindowControlTheme(
+            style = LinuxWindowControlStyle.GNOME,
+            layout = LinuxWindowControlLayout(
+                leading = listOf(
+                    LinuxWindowControlButton.CLOSE,
+                    LinuxWindowControlButton.MINIMIZE,
+                    LinuxWindowControlButton.MAXIMIZE,
+                ),
+                trailing = emptyList(),
+            ),
+        )
+    }
+    val immersiveTheme = if (macImmersiveActive) macImmersiveTheme else linuxTheme
+    val linuxTitleBarHeight = if (macImmersiveActive) {
+        DesktopMacCaptionMetrics.titleBarHeight(uiScalePercent)
+    } else {
+        DesktopLinuxCaptionMetrics.titleBarHeight(uiScalePercent)
+    }
+    val linuxLeadingInset = when {
+        macImmersiveActive -> DesktopMacCaptionMetrics.leadingInset(uiScalePercent)
+        linuxImmersiveActive -> DesktopLinuxCaptionMetrics.sideInset(
+            linuxTheme.layout.leading.size, linuxTheme.style, uiScalePercent,
+        )
+        else -> 0.dp
+    }
     val linuxTrailingInset = if (linuxImmersiveActive) {
         DesktopLinuxCaptionMetrics.sideInset(linuxTheme.layout.trailing.size, linuxTheme.style, uiScalePercent)
     } else 0.dp
     val pageTrailingInset = if (sidePanelOpen) 0.dp else linuxTrailingInset
     val baseLinuxImmersiveState = DesktopLinuxImmersiveState(
-        active = linuxImmersiveActive,
+        active = desktopImmersiveActive,
         legacyTopBar = oldTopPlayerEnabled,
-        theme = linuxTheme,
+        theme = immersiveTheme,
         titleBarHeight = linuxTitleBarHeight,
         leadingInset = linuxLeadingInset,
         trailingInset = linuxTrailingInset,

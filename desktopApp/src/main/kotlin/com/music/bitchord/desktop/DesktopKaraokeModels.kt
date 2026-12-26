@@ -17,15 +17,7 @@ internal object DesktopKaraokeModels {
     )
 
     private val directory: Path by lazy {
-        val userHome = Path.of(System.getProperty("user.home"))
-        val base = if (DesktopPlatform.isWindows) {
-            System.getenv("LOCALAPPDATA")?.takeIf(String::isNotBlank)?.let(Path::of)
-                ?: userHome.resolve("AppData/Local")
-        } else {
-            System.getenv("XDG_DATA_HOME")?.takeIf(String::isNotBlank)?.let(Path::of)
-                ?: userHome.resolve(".local/share")
-        }
-        base.resolve("bitchord/karaoke-models/scnet-v1")
+        DesktopPaths.data.resolve("karaoke-models/scnet-v1")
     }
 
     val manager by lazy {

@@ -30,18 +30,7 @@ internal object DesktopLocalArtwork {
 
     /** Where the files live, created on first use. */
     private val directory: Path by lazy {
-        val isWindows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-        val base = if (isWindows) {
-            // Windows' per-user writable cache directory; no XDG assumptions.
-            val localAppData = System.getenv("LOCALAPPDATA")?.takeIf(String::isNotBlank)
-                ?: System.getProperty("user.home") + "/AppData/Local"
-            Path.of(localAppData, "BitChord")
-        } else {
-            val xdgCache = System.getenv("XDG_CACHE_HOME")?.takeIf(String::isNotBlank)
-                ?: System.getProperty("user.home") + "/.cache"
-            Path.of(xdgCache, "bitchord")
-        }
-        base.resolve("local-artwork").also {
+        DesktopPaths.caches.resolve("local-artwork").also {
             runCatching { Files.createDirectories(it) }
         }
     }

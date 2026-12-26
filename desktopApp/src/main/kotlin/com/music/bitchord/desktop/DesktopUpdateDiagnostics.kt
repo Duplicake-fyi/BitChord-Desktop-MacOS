@@ -10,7 +10,13 @@ import java.time.Instant
 
 /** Updater-owned state only. No environment dumps, account data or application stdout. */
 internal object DesktopUpdateDiagnostics {
-    fun directory(environment: Map<String, String> = System.getenv(), home: String = System.getProperty("user.home"), windows: Boolean = DesktopPlatform.isWindows): Path {
+    fun directory(
+        environment: Map<String, String> = System.getenv(),
+        home: String = System.getProperty("user.home"),
+        windows: Boolean = DesktopPlatform.isWindows,
+        mac: Boolean = false,
+    ): Path {
+        if (mac) return Path.of(home, "Library", "Application Support", "BitChord", "logs", "updater")
         val configured = environment[if (windows) "LOCALAPPDATA" else "XDG_STATE_HOME"]
             ?.takeIf { it.isNotBlank() }?.let { runCatching { Path.of(it) }.getOrNull() }?.takeIf { it.isAbsolute }
         return (configured ?: if (windows) Path.of(home, "AppData", "Local") else Path.of(home, ".local", "state"))

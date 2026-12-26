@@ -3,6 +3,10 @@ package com.music.bitchord.desktop
 import com.sun.jna.platform.win32.Crypt32Util
 import com.sun.jna.platform.win32.WinCrypt
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.Locale
@@ -61,6 +65,7 @@ internal class DesktopDriveTokenStore(private val backend: Backend?) {
                     WindowsDpapiBackend(Preferences.userRoot().node("$LEGACY_NODE/dpapi-v2"))
                 }.getOrNull()
                 os.contains("linux") -> LinuxKeyringBackend
+                os.startsWith("mac") || os.startsWith("darwin") -> runCatching { MacFileBackend() }.getOrNull()
                 else -> null
             }
             return DesktopDriveTokenStore(backend)
@@ -84,6 +89,55 @@ internal class DesktopDriveTokenStore(private val backend: Backend?) {
                     .toByteArray(StandardCharsets.UTF_8),
             ),
         )
+
+        /**
+         * macOS has no platform-protected token store without Keychain/security-framework
+         * integration. Store each refresh token as a user-only (0600) file inside a 0700
+         * directory under Application Support instead.
+         */
+        private class MacFileBackend : Backend {
+            private val directory: Path = DesktopPaths.data.resolve("credentials/drive-tokens")
+
+            private fun ensureDir() {
+                Files.createDirectories(directory)
+                runCatching {
+                    Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"))
+                }
+            }
+
+            private fun fileFor(key: String): Path {
+                // Keys are SHA-256 hex from key(); keep only safe characters defensively.
+                val safe = key.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(128)
+                require(safe.isNotEmpty()) { "Invalid credential key" }
+                return directory.resolve("$safe.token")
+            }
+
+            override fun put(key: String, token: String): Boolean = runCatching {
+                ensureDir()
+                val file = fileFor(key)
+                Files.write(
+                    file,
+                    token.toByteArray(StandardCharsets.UTF_8),
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE,
+                )
+                runCatching { Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------")) }
+                get(key) == token
+            }.getOrDefault(false)
+
+            override fun get(key: String): String? = runCatching {
+                val file = fileFor(key)
+                if (!Files.isRegularFile(file)) return@runCatching null
+                val token = Files.readAllBytes(file).toString(StandardCharsets.UTF_8)
+                token.takeIf(String::isNotBlank)
+            }.getOrNull()
+
+            override fun remove(key: String): Boolean = runCatching {
+                Files.deleteIfExists(fileFor(key))
+                true
+            }.getOrDefault(false)
+        }
 
         private object LinuxKeyringBackend : Backend {
             private fun attrs(key: String) = mapOf("service" to SERVICE, "account" to key)

@@ -86,14 +86,14 @@ internal object DesktopDiscordRpc {
     private val _enabled = MutableStateFlow(DesktopPersistence().boolean(KEY_ENABLED, false))
     val enabled: StateFlow<Boolean> = _enabled
 
-    private val _token = MutableStateFlow(DesktopPersistence().string(KEY_TOKEN, ""))
+    private val _token = MutableStateFlow(DesktopPersistence().secureString(KEY_TOKEN, ""))
     val token: StateFlow<String> = _token
 
     /** Checks a token by asking Discord who it belongs to, then keeps it. */
     suspend fun signIn(candidate: String): Result<UserInfo> =
         KizzyRPC.getUserInfo(candidate, USER_AGENT, superProperties())
             .onSuccess { user ->
-                DesktopPersistence().saveString(KEY_TOKEN, candidate)
+                DesktopPersistence().saveSecureString(KEY_TOKEN, candidate)
                 DesktopPersistence().saveString(KEY_USERNAME, user.name)
                 _token.value = candidate
                 _username.value = user.name
@@ -102,7 +102,7 @@ internal object DesktopDiscordRpc {
 
     fun signOut() {
         setEnabled(false)
-        DesktopPersistence().saveString(KEY_TOKEN, "")
+        DesktopPersistence().saveSecureString(KEY_TOKEN, "")
         DesktopPersistence().saveString(KEY_USERNAME, "")
         _token.value = ""
         _username.value = ""
@@ -173,7 +173,11 @@ internal object DesktopDiscordRpc {
         return try {
             val client = rpc ?: KizzyRPC(
                 token = token,
-                os = if (DesktopPlatform.isWindows) "Windows" else "Linux",
+                os = when {
+                    DesktopPlatform.isWindows -> "Windows"
+                    DesktopPlatform.isMac -> "macOS"
+                    else -> "Linux"
+                },
                 browser = "Discord Client",
                 device = "desktop",
                 userAgent = USER_AGENT,
@@ -297,7 +301,11 @@ internal object DesktopDiscordRpc {
      */
     private val superProperties: String by lazy {
         val fields = mapOf(
-            "os" to if (DesktopPlatform.isWindows) "Windows" else "Linux",
+            "os" to when {
+                DesktopPlatform.isWindows -> "Windows"
+                DesktopPlatform.isMac -> "macOS"
+                else -> "Linux"
+            },
             "browser" to "Discord Client",
             "device" to "",
             "system_locale" to Locale.getDefault().toString(),

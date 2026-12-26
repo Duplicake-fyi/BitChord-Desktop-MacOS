@@ -8,15 +8,7 @@ import java.nio.file.Path
 import java.util.Locale
 
 internal fun desktopAppDataDir(): Path {
-    val os = System.getProperty("os.name").orEmpty().lowercase(Locale.ROOT)
-    val base = when {
-        "win" in os -> System.getenv("LOCALAPPDATA")?.takeIf(String::isNotBlank)?.let(Path::of)
-            ?: Path.of(System.getProperty("user.home"), "AppData", "Local")
-        "mac" in os -> Path.of(System.getProperty("user.home"), "Library", "Application Support")
-        else -> System.getenv("XDG_DATA_HOME")?.takeIf(String::isNotBlank)?.let(Path::of)
-            ?: Path.of(System.getProperty("user.home"), ".local", "share")
-    }
-    return base.resolve("bitchord").also { runCatching { Files.createDirectories(it) } }
+    return DesktopPaths.data.also { runCatching { Files.createDirectories(it) } }
 }
 
 /**

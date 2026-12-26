@@ -1,0 +1,117 @@
+name: macOS arm64
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build macOS arm64 DMG
+    runs-on: macos-14
+    timeout-minutes: 75
+    env:
+      BITCHORD_VERSION: "1.8.0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure CMake and Ninja
+        run: |
+          if ! command -v cmake >/dev/null 2>&1 || ! command -v ninja >/dev/null 2>&1; then
+            brew install cmake ninja
+          fi
+          cmake --version
+          ninja --version
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run shared unit tests
+        run: |
+          ./gradlew :shared:jvmTest :desktopRuntime:test \
+            "-Pbitchord.version=${BITCHORD_VERSION}" --console=plain
+
+      - name: Run desktop unit tests
+        run: |
+          ./gradlew :desktopApp:test \
+            "-Pbitchord.version=${BITCHORD_VERSION}" --console=plain \
+            --tests 'com.music.bitchord.desktop.DesktopShortcutsTest' \
+            --tests 'com.music.bitchord.desktop.DesktopWindowModeTest' \
+            --tests 'com.music.bitchord.desktop.DesktopUpdateReliabilityTest' \
+            --tests 'com.music.bitchord.desktop.DesktopSecurityParityTest' \
+            --tests 'com.music.bitchord.desktop.DesktopSettingsResetTest' \
+            --tests 'com.music.bitchord.desktop.DesktopPreferenceChunksTest' \
+            --tests 'com.music.bitchord.desktop.DesktopBackupTest' \
+            --tests 'com.music.bitchord.desktop.DesktopDriveTokenStoreTest' \
+            --tests 'com.music.bitchord.desktop.DesktopAudioCacheTest' \
+            --tests 'com.music.bitchord.desktop.DesktopWelcomeOnboardingTest' \
+            --tests 'com.music.bitchord.desktop.DesktopMainWindowGeometryTest' \
+            --tests 'com.music.bitchord.desktop.DesktopQuickSearchTest' \
+            --tests 'com.music.bitchord.desktop.DesktopScrobbleTest' \
+            --tests 'com.music.bitchord.desktop.DesktopDisplayScalingTest'
+
+      - name: Package DMG
+        run: |
+          ./gradlew :desktopApp:packageDmg \
+            "-Pbitchord.version=${BITCHORD_VERSION}" --console=plain
+
+      - name: Ad-hoc sign the app and rebuild the DMG
+        run: |
+          set -euo pipefail
+          SRC_DMG=$(find desktopApp/build/compose/binaries/main/dmg -name '*.dmg' | head -1)
+          test -n "$SRC_DMG"
+          WORK="$RUNNER_TEMP/macos-dmg"
+          rm -rf "$WORK"
+          mkdir -p "$WORK/mount" "$WORK/stage"
+          hdiutil attach -nobrowse -readonly -mountpoint "$WORK/mount" "$SRC_DMG"
+          trap 'hdiutil detach "$WORK/mount" -force >/dev/null 2>&1 || true' EXIT
+          APP=$(find "$WORK/mount" -maxdepth 1 -name '*.app' | head -1)
+          test -n "$APP"
+          cp -R "$APP" "$WORK/stage/BitChord.app"
+          hdiutil detach "$WORK/mount" -force
+          trap - EXIT
+          codesign --force --deep --sign - --timestamp=none "$WORK/stage/BitChord.app"
+          codesign --verify --deep --strict --verbose=2 "$WORK/stage/BitChord.app"
+          ln -s /Applications "$WORK/stage/Applications"
+          mkdir -p desktopApp/build/compose/binaries/main/macos-signed
+          OUT="desktopApp/build/compose/binaries/main/macos-signed/BitChord-${BITCHORD_VERSION}-macos-arm64.dmg"
+          hdiutil create -volname "BitChord" -srcfolder "$WORK/stage" -ov -format UDZO "$OUT"
+          echo "DMG_PATH=$OUT" >> "$GITHUB_ENV"
+          shasum -a 256 "$OUT"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitChord-macOS-arm64
+          path: ${{ env.DMG_PATH }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-test-reports
+          path: |
+            desktopApp/build/reports/tests/
+            shared/build/reports/tests/
+            desktopRuntime/build/reports/tests/
+          if-no-files-found: ignore

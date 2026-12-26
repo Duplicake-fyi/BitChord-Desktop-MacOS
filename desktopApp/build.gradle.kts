@@ -16,10 +16,14 @@ val appVersion: String = providers.gradleProperty("bitchord.version").orNull
 /** Which platform this build is *for*, which is the host unless told otherwise. */
 val hostIsWindows = System.getProperty("os.name").contains("Windows", ignoreCase = true)
 val hostIsLinux = System.getProperty("os.name").contains("Linux", ignoreCase = true)
+val hostIsMac = System.getProperty("os.name").let {
+    it.startsWith("Mac", ignoreCase = true) || it.startsWith("Darwin", ignoreCase = true)
+}
 val targetOs: String = (providers.gradleProperty("bitchord.target").orNull ?: when {
     hostIsWindows -> "windows"
     hostIsLinux -> "linux"
-    else -> error("BitChord desktop supports Linux and Windows only")
+    hostIsMac -> "macos"
+    else -> error("BitChord desktop supports Linux, Windows and macOS only")
 }).lowercase()
 
 // Native package managers require a numeric version. Windows EXE/MSI metadata must
@@ -70,7 +74,8 @@ val ffmpegVersion = "7.1.1-$javacppVersion"
 val nativeClassifier = when (targetOs) {
     "windows" -> "windows-x86_64"
     "linux" -> "linux-x86_64"
-    else -> error("BitChord desktop supports Linux and Windows only")
+    "macos" -> "macosx-arm64"
+    else -> error("BitChord desktop supports Linux, Windows and macOS only")
 }
 private fun localProperty(name: String): String = rootProject.file("local.properties")
     .takeIf { it.isFile }
@@ -100,7 +105,11 @@ plugins {
 
 val ortVersion = if (targetOs == "windows") "1.24.3" else "1.29.0"
 val ortArtifact = "com.microsoft.onnxruntime:onnxruntime:$ortVersion"
-val ortPlatform = if (targetOs == "windows") "win-x64" else "linux-x64"
+val ortPlatform = when (targetOs) {
+    "windows" -> "win-x64"
+    "macos" -> "osx-aarch64"
+    else -> "linux-x64"
+}
 val ortDistribution by configurations.creating {
     isCanBeConsumed = false
     isTransitive = false
@@ -172,6 +181,8 @@ val targetOnnxRuntime by tasks.registering(Zip::class) {
         if (targetOs == "windows") {
             exclude("ai/onnxruntime/native/win-x64/onnxruntime.dll")
         }
+        // The macOS artifact ships a large DWARF debug bundle that the runtime never loads.
+        exclude("**/*.dSYM/**")
     }
     includeEmptyDirs = false
     isPreserveFileTimestamps = false
@@ -199,7 +210,11 @@ dependencies {
     implementation(project(":desktopRuntime"))
     // BotGuard, for the PoTokens YouTube's web clients need: the phone runs it in an Android
     // WebView, the desktop in JavaFX's (WebKit). Per-platform jars carry the natives.
-    val javafxClassifier = if (targetOs == "windows") "win" else "linux"
+    val javafxClassifier = when (targetOs) {
+        "windows" -> "win"
+        "macos" -> "mac-aarch64"
+        else -> "linux"
+    }
     listOf("base", "graphics", "controls", "media", "web").forEach { module ->
         implementation("org.openjfx:javafx-$module:21.0.10:$javafxClassifier")
     }
@@ -241,7 +256,11 @@ dependencies {
     implementation(compose.components.resources)
     implementation(compose.materialIconsExtended)
     // The Skiko runtime rides in on this, and Skiko is per-platform.
-    implementation(if (targetOs == "windows") compose.desktop.windows_x64 else compose.desktop.linux_x64)
+    implementation(when (targetOs) {
+        "windows" -> compose.desktop.windows_x64
+        "macos" -> compose.desktop.macos_arm64
+        else -> compose.desktop.linux_x64
+    })
 
     implementation("io.ktor:ktor-client-core:3.0.3")
     implementation("io.ktor:ktor-client-cio:3.0.3")
@@ -769,12 +788,16 @@ compose.desktop {
         }
 
         nativeDistributions {
-            targetFormats(
-                TargetFormat.Exe,
-                TargetFormat.Msi,
-                TargetFormat.Deb,
-                TargetFormat.Rpm,
-            )
+            if (targetOs == "macos") {
+                targetFormats(TargetFormat.Dmg)
+            } else {
+                targetFormats(
+                    TargetFormat.Exe,
+                    TargetFormat.Msi,
+                    TargetFormat.Deb,
+                    TargetFormat.Rpm,
+                )
+            }
             packageName = "BitChord"
             packageVersion = nativePackageVersion
             description = if (targetOs == "windows") "BitChord" else "Aesthetic YouTube Music client"
@@ -820,6 +843,14 @@ compose.desktop {
                 shortcut = true
                 dirChooser = false
                 perUserInstall = true
+            }
+
+            macOS {
+                bundleID = "com.music.bitchord.desktop"
+                iconFile.set(project.file("packaging/icons/AppIcon.icns"))
+                dockName = "BitChord"
+                minimumSystemVersion = "13.0"
+                appCategory = "public.app-category.music"
             }
         }
     }

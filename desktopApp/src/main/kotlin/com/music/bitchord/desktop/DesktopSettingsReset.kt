@@ -105,6 +105,9 @@ internal object DesktopSettingsReset {
         DesktopMediaCache.clear()
         DesktopAudioCache.shared.clear()
         DesktopArtworkCache.clear()
+        if (DesktopPlatform.isMac) {
+            runCatching { DesktopPaths.credentials.toFile().deleteRecursively() }
+        }
     }
 
     internal fun resolveRelaunchCommand(

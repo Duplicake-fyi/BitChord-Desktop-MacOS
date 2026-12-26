@@ -35,7 +35,8 @@ internal object DesktopSingleInstance {
     @Volatile private var listenerThread: Thread? = null
 
     private fun stateDir(): Path =
-        Path.of(System.getProperty("user.home", "."), ".bitchord")
+        if (DesktopPlatform.isMac) DesktopPaths.data
+        else Path.of(System.getProperty("user.home", "."), ".bitchord")
 
     /**
      * Attempts to claim the single-instance lock.

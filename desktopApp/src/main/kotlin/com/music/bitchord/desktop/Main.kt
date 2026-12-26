@@ -101,7 +101,7 @@ fun main() {
     }
 }
 
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalComposeUiApi::class)
 private fun desktopMain(
     welcomeLaunch: DesktopWelcomeOnboarding.Launch,
     playbackService: DesktopPlaybackService,
@@ -247,6 +247,12 @@ private fun desktopMain(
                         }
                         DesktopWindowMode.adopt(composeWindow.placement)
                     }
+                    else -> {
+                        // macOS: keep the native decorated window and traffic lights; Compose's
+                        // WindowState drives native fullscreen/maximised placement (including the
+                        // green button) without custom caption controls.
+                        if (state.placement != destination) state.placement = destination
+                    }
                 }
             }
         }
@@ -288,12 +294,25 @@ private fun desktopMain(
         DisposableEffect(composeWindow) {
             val focusManager = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
             val dispatcher = java.awt.KeyEventDispatcher { event ->
-                DesktopPlatform.isLinux &&
-                    event.id == java.awt.event.KeyEvent.KEY_PRESSED &&
-                    (event.keyCode == java.awt.event.KeyEvent.VK_ESCAPE ||
-                        event.keyCode == java.awt.event.KeyEvent.VK_F11) &&
-                    javax.swing.SwingUtilities.isDescendingFrom(event.component, composeWindow) &&
-                    DesktopWindowMode.exitOnEscape()
+                if (event.id == java.awt.event.KeyEvent.KEY_PRESSED && DesktopPlatform.isMac &&
+                    (event.modifiersEx and java.awt.event.InputEvent.META_DOWN_MASK) != 0 && event.keyCode == java.awt.event.KeyEvent.VK_Q
+                ) {
+                    EventQueue.invokeLater { exitApplication() }
+                    true
+                } else if (event.id == java.awt.event.KeyEvent.KEY_PRESSED && DesktopPlatform.isMac &&
+                    (event.modifiersEx and java.awt.event.InputEvent.META_DOWN_MASK) != 0 && event.keyCode == java.awt.event.KeyEvent.VK_W &&
+                    javax.swing.SwingUtilities.isDescendingFrom(event.component, composeWindow)
+                ) {
+                    EventQueue.invokeLater { closeWindow() }
+                    true
+                } else {
+                    DesktopPlatform.isLinux &&
+                        event.id == java.awt.event.KeyEvent.KEY_PRESSED &&
+                        (event.keyCode == java.awt.event.KeyEvent.VK_ESCAPE ||
+                            event.keyCode == java.awt.event.KeyEvent.VK_F11) &&
+                        javax.swing.SwingUtilities.isDescendingFrom(event.component, composeWindow) &&
+                        DesktopWindowMode.exitOnEscape()
+                }
             }
             focusManager.addKeyEventDispatcher(dispatcher)
             onDispose { focusManager.removeKeyEventDispatcher(dispatcher) }
@@ -529,7 +548,34 @@ private fun desktopMain(
         }
     }
 
-    if (DesktopPlatform.isWindows && DesktopSidebarMica.isSupported) {
+    if (DesktopPlatform.isMac) {
+        @OptIn(ExperimentalComposeUiApi::class)
+        key(useSystemTitleBar) {
+            SwingWindow(
+                onCloseRequest = closeWindow,
+                state = state,
+                visible = visible,
+                title = "BitChord",
+                icon = painterResource(appIcon.resource),
+                decoration = WindowDecoration.SystemDefault,
+                transparent = false,
+                resizable = true,
+                init = { composeWindow ->
+                    if (!useSystemTitleBar) {
+                        // Keep AppKit's real traffic lights, but let the app content run underneath
+                        // them with no separate opaque title-bar strip.
+                        val root = composeWindow.rootPane
+                        root.putClientProperty("apple.awt.fullWindowContent", true)
+                        root.putClientProperty("apple.awt.transparentTitleBar", true)
+                        root.putClientProperty("apple.awt.windowTitleVisible", false)
+                        root.putClientProperty("apple.awt.fullscreenable", true)
+                    }
+                },
+            ) {
+                MainWindowContent()
+            }
+        }
+    } else if (DesktopPlatform.isWindows && DesktopSidebarMica.isSupported) {
         @OptIn(ExperimentalComposeUiApi::class)
         SwingWindow(
             onCloseRequest = closeWindow,

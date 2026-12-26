@@ -405,16 +405,16 @@ private fun ByteArrayOutputStream.writeVarint(value: Long) {
  */
 internal object DesktopSpotifyToken {
     private val cookieFlow = kotlinx.coroutines.flow.MutableStateFlow(
-        DesktopPersistence().string(KEY_SPDC).trim(),
+        DesktopPersistence().secureString(KEY_SPDC).trim(),
     )
 
     val cookieState: kotlinx.coroutines.flow.StateFlow<String> = cookieFlow
 
-    fun cookie(): String = DesktopPersistence().string(KEY_SPDC).trim()
+    fun cookie(): String = cookieFlow.value
 
     fun setCookie(value: String) {
         val trimmed = value.trim()
-        DesktopPersistence().saveString(KEY_SPDC, trimmed)
+        DesktopPersistence().saveSecureString(KEY_SPDC, trimmed)
         cookieFlow.value = trimmed
     }
 

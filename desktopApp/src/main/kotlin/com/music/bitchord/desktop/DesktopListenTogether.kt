@@ -702,6 +702,9 @@ internal object DesktopListenTogether {
     }
 
     private fun readProtectedString(key: String): String? {
+        if (DesktopPlatform.isMac) {
+            return persistence.secureString(key).trim().takeIf(String::isNotBlank)
+        }
         val stored = persistence.string(key).trim()
         if (stored.isBlank()) return null
         if (stored.startsWith("dpapi:")) {
@@ -709,12 +712,17 @@ internal object DesktopListenTogether {
             return runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
                 ?.let(DesktopWindowsCrypto::unprotect)
                 ?.toString(StandardCharsets.UTF_8)
-                ?.takeIf { it.isNotBlank() }
+                ?.takeIf(String::isNotBlank)
         }
         return stored
     }
 
     private fun writeProtectedString(key: String, value: String?): Boolean {
+        if (DesktopPlatform.isMac) {
+            val target = value.orEmpty()
+            persistence.saveSecureString(key, target)
+            return persistence.secureString(key) == target
+        }
         if (value == null) {
             persistence.saveString(key, "")
             return true
