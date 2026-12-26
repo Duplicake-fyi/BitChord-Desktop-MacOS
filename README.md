@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **This is NOT the original BitChord Desktop Revived project.** This repository is an unofficial **macOS (Apple Silicon) port** by [Duplicake-fyi](https://github.com/Duplicake-fyi). The original BitChord Desktop Revived is still actively developed by Bntagaaa at **[github.com/Bntagaaa/BitChord-Desktop-Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived)** — go there for Windows/Linux builds, Android, upstream features, and official releases.
+>
+> This macOS port is an independent follow-up created entirely by AI (DeepSeek), with no human coding work, by taking the original source code as input. It is not known whether the original project used AI. If you do not want to use an AI-created app, that is completely fine—please just do not use this app. See [PORTING-MACOS.md](PORTING-MACOS.md) for details and limitations.
+
 <div align="center">
 
 <img width="1920" height="1080" alt="Dekstop (2)" src="https://github.com/user-attachments/assets/24ecc1e7-9a61-4199-81e4-cee8422c1081" />
@@ -33,9 +38,6 @@
 
 > [!IMPORTANT]
 > BitChord Desktop Revived is an unofficial fork of the original BitChord desktop app. I maintain and release Revived independently. I don’t collaborate with the teams behind other BitChord forks and am not affiliated with them. The credits in this README acknowledge specific code or ideas used in Revived. You can find builds I publish for Revived on the GitHub Releases page.
-
-> [!NOTE]
-> **macOS port and AI disclaimer:** This macOS port is an independent follow-up to BitChord Desktop Revived, developed by [Duplicake-fyi](https://github.com/Duplicake-fyi) at https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS. The entire port was created by AI (DeepSeek) with no human coding work: the original source code was provided as input, and AI carried out the macOS port. It is not known whether the original BitChord Desktop Revived project used AI. If you do not want to use an AI-created app, that is completely fine—please just do not use the app. See [PORTING-MACOS.md](PORTING-MACOS.md) for macOS changes, disabled features, and known limitations.
 
 > For Android version Download it Here [BitChord Android Connect](https://github.com/Bntagaaa/BitChord-Android-Connect/releases).
 
