@@ -7510,12 +7510,23 @@ private fun DesktopSidebar(
                         onClick = onToggleCollapse,
                         modifier = Modifier.registerTitleBarInteractive("sidebar_toggle_collapsed"),
                     ) {
-                        Image(
-                            painter = painterResource(Res.drawable.bitchord_logo_original),
-                            contentDescription = "Expand sidebar",
-                            colorFilter = ColorFilter.tint(DesktopForeground),
-                            modifier = Modifier.width(28.dp).height(18.dp),
-                        )
+                        if (DesktopPlatform.isMac && linuxImmersive.active) {
+                            // Windowed traffic lights already occupy the top leading corner;
+                            // keep the expand control instead of adding the wordmark there.
+                            Icon(
+                                painter = painterResource(Res.drawable.sidebar_toggle),
+                                contentDescription = "Expand sidebar",
+                                tint = DesktopSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(Res.drawable.bitchord_logo_original),
+                                contentDescription = "Expand sidebar",
+                                colorFilter = ColorFilter.tint(DesktopForeground),
+                                modifier = Modifier.width(28.dp).height(18.dp),
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(if (linuxImmersive.active) 8.dp else 16.dp))
@@ -7526,15 +7537,11 @@ private fun DesktopSidebar(
                     Modifier.fillMaxWidth().height(linuxImmersive.titleBarHeight),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // The traffic lights own the leading edge of this band. Do not put the
+                    // BitChord brand here: only the sidebar toggle shares their row, centred
+                    // at the same height as the native buttons. The full logo returns in
+                    // fullscreen (where native controls are hidden) through the regular row below.
                     Spacer(Modifier.width((linuxImmersive.leadingInset - 12.dp).coerceAtLeast(0.dp)))
-                    if (DesktopPlatform.isMac) {
-                        Image(
-                            painter = painterResource(Res.drawable.bitchord_logo_original),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(DesktopForeground),
-                            modifier = Modifier.width(24.dp).height(15.dp),
-                        )
-                    }
                     Spacer(Modifier.weight(1f))
                     IconButton(
                         onClick = onToggleCollapse,

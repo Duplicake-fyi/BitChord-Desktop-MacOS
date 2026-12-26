@@ -101,6 +101,19 @@ fun main() {
     }
 }
 
+/** True while AppKit is showing this window as a native fullscreen Space on macOS. */
+private fun java.awt.Window.isNativeMacFullscreen(): Boolean {
+    if (!DesktopPlatform.isMac || !isShowing) return false
+    val configuration = graphicsConfiguration ?: return false
+    val screen = configuration.bounds
+    if (screen.width <= 0 || screen.height <= 0) return false
+    val insets = runCatching { java.awt.Toolkit.getDefaultToolkit().getScreenInsets(configuration) }.getOrNull()
+    val availableHeight = screen.height - (insets?.top ?: 0) - (insets?.bottom ?: 0)
+    val coversWidth = bounds.x <= screen.x && bounds.x + bounds.width >= screen.x + screen.width
+    val coversBelowMenuBar = bounds.y <= screen.y + (insets?.top ?: 0) && bounds.height > availableHeight
+    return coversWidth && coversBelowMenuBar
+}
+
 @OptIn(FlowPreview::class, ExperimentalComposeUiApi::class)
 private fun desktopMain(
     welcomeLaunch: DesktopWelcomeOnboarding.Launch,
@@ -219,8 +232,19 @@ private fun desktopMain(
         // Since this code applies placement directly to the peer, WindowState only observes it.
         LaunchedEffect(composeWindow) {
             snapshotFlow { state.placement }.collect { observed ->
-                val actual = if (DesktopPlatform.isLinux) linuxPlacement.placement else composeWindow.placement
-                if (observed == actual) DesktopWindowMode.adopt(observed)
+                if (DesktopPlatform.isMac) {
+                    val nativeFullscreen = composeWindow.isNativeMacFullscreen()
+                    val target = when {
+                        nativeFullscreen -> WindowPlacement.Fullscreen
+                        DesktopWindowMode.fullScreen.value && composeWindow.placement == WindowPlacement.Fullscreen ->
+                            WindowPlacement.Floating
+                        else -> composeWindow.placement
+                    }
+                    DesktopWindowMode.adopt(target)
+                } else {
+                    val actual = if (DesktopPlatform.isLinux) linuxPlacement.placement else composeWindow.placement
+                    if (observed == actual) DesktopWindowMode.adopt(observed)
+                }
             }
         }
         LaunchedEffect(composeWindow, placement, fullScreen, visible) {
@@ -266,9 +290,7 @@ private fun desktopMain(
                 }
         }
         DisposableEffect(composeWindow, linuxPlacement) {
-            if (!DesktopPlatform.isLinux) {
-                onDispose {}
-            } else {
+            if (DesktopPlatform.isLinux) {
                 val sync = { DesktopWindowMode.adopt(linuxPlacement.placement) }
                 val componentListener = object : ComponentAdapter() {
                     override fun componentResized(e: ComponentEvent) { sync() }
@@ -280,6 +302,33 @@ private fun desktopMain(
                     composeWindow.removeComponentListener(componentListener)
                     composeWindow.removeWindowStateListener(stateListener)
                 }
+            } else if (DesktopPlatform.isMac) {
+                // The green button / Ctrl+Cmd+F drives AppKit fullscreen directly; Compose's
+                // WindowState does not always report it. A native-fullscreen window exactly
+                // covers its screen's full bounds (including the menu bar area), unlike a
+                // zoomed/maximised floating window.
+                val sync = {
+                    val nativeFullscreen = composeWindow.isNativeMacFullscreen()
+                    val observed = when {
+                        nativeFullscreen -> WindowPlacement.Fullscreen
+                        DesktopWindowMode.fullScreen.value && composeWindow.placement == WindowPlacement.Fullscreen ->
+                            WindowPlacement.Floating
+                        else -> composeWindow.placement
+                    }
+                    DesktopWindowMode.adopt(observed)
+                }
+                val componentListener = object : ComponentAdapter() {
+                    override fun componentResized(e: ComponentEvent) { sync() }
+                }
+                val stateListener = WindowStateListener { sync() }
+                composeWindow.addComponentListener(componentListener)
+                composeWindow.addWindowStateListener(stateListener)
+                onDispose {
+                    composeWindow.removeComponentListener(componentListener)
+                    composeWindow.removeWindowStateListener(stateListener)
+                }
+            } else {
+                onDispose {}
             }
         }
         DisposableEffect(composeWindow) {
@@ -386,6 +435,8 @@ private fun desktopMain(
                 }
                 composeWindow.background = background
                 composeWindow.contentPane.background = background
+                composeWindow.rootPane.background = background
+                composeWindow.rootPane.contentPane.background = background
             }
             if (DesktopPlatform.isWindows) {
                 DesktopWindowsCaptionAppearance.setDarkMode(isDarkTheme)
@@ -433,6 +484,9 @@ private fun desktopMain(
                 }
                 composeWindow.background = initialBackground
                 composeWindow.contentPane.background = initialBackground
+                composeWindow.rootPane.background = initialBackground
+                composeWindow.rootPane.contentPane.background = initialBackground
+                composeWindow.rootPane.border = null
             }
             if (DesktopPlatform.isWindows) {
                 // AWT dimensions use logical screen coordinates; its peer applies monitor DPI.
@@ -458,12 +512,12 @@ private fun desktopMain(
                 DesktopWindowsNativeAudio.attachWindow(composeWindow)
                 DesktopWindowsTaskbarControls.attach(composeWindow)
             } else {
-                // Linux AWT/JVM already reports window dimensions in scaled logical units.
-                // Applying the graphics transform again doubles HiDPI/fractional scaling
-                // under X11/XWayland (notably GNOME on Wayland). Keep macOS unchanged.
+                // AWT/JVM window dimensions are logical points on Linux and macOS. Applying the
+                // graphics transform again doubles HiDPI scaling on Retina (opening at ~2x the
+                // requested size) and under X11/XWayland. Only Windows' peer expects the scaled size.
                 val transform = composeWindow.graphicsConfiguration.defaultTransform
-                val scaleX = if (DesktopPlatform.isLinux) 1.0 else transform.scaleX
-                val scaleY = if (DesktopPlatform.isLinux) 1.0 else transform.scaleY
+                val scaleX = if (DesktopPlatform.isLinux || DesktopPlatform.isMac) 1.0 else transform.scaleX
+                val scaleY = if (DesktopPlatform.isLinux || DesktopPlatform.isMac) 1.0 else transform.scaleY
                 composeWindow.minimumSize = Dimension(
                     (DesktopMainWindowGeometry.MIN_WIDTH * scaleX).roundToInt(),
                     (DesktopMainWindowGeometry.MIN_HEIGHT * scaleY).roundToInt(),
@@ -569,6 +623,12 @@ private fun desktopMain(
                         root.putClientProperty("apple.awt.transparentTitleBar", true)
                         root.putClientProperty("apple.awt.windowTitleVisible", false)
                         root.putClientProperty("apple.awt.fullscreenable", true)
+                        root.border = null
+                        val initial = if (DesktopTheme.isDark) java.awt.Color.BLACK else java.awt.Color(0xF7F7F9)
+                        root.background = initial
+                        root.contentPane.background = initial
+                        composeWindow.contentPane.background = initial
+                        composeWindow.background = initial
                     }
                 },
             ) {

@@ -32,11 +32,11 @@ class DesktopMainWindowGeometryTest {
             DesktopMainWindowBounds(-1920 + (1920 - 1220) / 2, (1080 - 780) / 2, 1220, 780),
             DesktopMainWindowGeometry.restore(null, listOf(screen)),
         )
-        val huge = DesktopMainWindowGeometry.restore(DesktopMainWindowBounds(100, 100, 9_000, 9_000), listOf(screen))
-        assertEquals(1920, huge.width)
-        assertEquals(1080, huge.height)
-        assertTrue(screen.contains(huge.x, huge.y))
-        assertTrue(screen.contains(huge.x + huge.width - 1, huge.y + huge.height - 1))
+        // Oversized bounds (such as the old Retina 2x sizing bug) fall back to the normal centred default.
+        val huge = DesktopMainWindowGeometry.restore(DesktopMainWindowBounds(-2_000, 40, 9_000, 9_000), listOf(screen))
+        assertEquals(DesktopMainWindowBounds(-1920 + (1920 - 1220) / 2, (1080 - 780) / 2, 1220, 780), huge)
+        val doubled = DesktopMainWindowGeometry.restore(DesktopMainWindowBounds(100, 40, 2440, 1560), listOf(Rectangle(0, 24, 1680, 1026)))
+        assertEquals(DesktopMainWindowBounds((1680 - 1220) / 2, 24 + (1026 - 780) / 2, 1220, 780), doubled)
     }
 
     @Test fun `malformed stored bounds are rejected and native bounds round-trip through preferences`() {

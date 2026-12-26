@@ -34,7 +34,11 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
     `apple.awt.windowTitleVisible=false`) extend the app content under the title bar so
     there is no separate opaque macOS title-bar strip;
   - the sidebar/header band reserves a 28 dp title-bar band and a 78 dp leading inset so
-    the sidebar brand mark and collapse toggle align with the traffic lights;
+    the sidebar collapse toggle aligns with the traffic lights; the BitChord wordmark is
+    omitted in windowed mode (it returns in fullscreen where native controls are hidden);
+  - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
+    transform), and stored bounds larger than their monitor fall back to the centred
+    1220×780 default so a window cannot reopen screen-sized;
   - setting **Use system title bar** in Settings restores the standard opaque title bar;
   - `Cmd+Q` quits; `Cmd+W` triggers the normal close flow; the green button / fullscreen
     mode uses Compose's native `WindowPlacement.Fullscreen` handling.

@@ -39,24 +39,37 @@ internal object DesktopMainWindowGeometry {
     fun restore(saved: DesktopMainWindowBounds?, monitors: List<Rectangle>): DesktopMainWindowBounds {
         val screens = monitors.filter { it.width > 0 && it.height > 0 }
             .ifEmpty { listOf(Rectangle(0, 0, DEFAULT_WIDTH, DEFAULT_HEIGHT)) }
+        var usable = saved
         if (saved != null && saved.width > 0 && saved.height > 0) {
             val rect = Rectangle(saved.x, saved.y, saved.width, saved.height)
+            val overlap = screens.maxByOrNull { screen ->
+                val shared = rect.intersection(screen)
+                if (shared.isEmpty) 0L else shared.width.toLong() * shared.height.toLong()
+            }
             val visible = screens.any { screen ->
                 val shared = rect.intersection(screen)
                 shared.width >= minOf(VISIBLE_WIDTH, saved.width) &&
                     shared.height >= minOf(VISIBLE_HEIGHT, saved.height)
             }
-            if (visible) return saved
+            if (visible) {
+                // A saved window larger than the monitor it sits on is unusable (for example the
+                // earlier Retina bug that doubled the requested bounds). Fall back to the normal
+                // centred default instead of restoring a screen-filling or off-screen window.
+                if (overlap != null && saved.width <= overlap.width && saved.height <= overlap.height) {
+                    return saved
+                }
+                usable = null
+            }
         }
         val screen = screens.first()
-        val width = (saved?.width?.takeIf { it > 0 } ?: DEFAULT_WIDTH)
+        val width = (usable?.width?.takeIf { it > 0 } ?: DEFAULT_WIDTH)
             .coerceIn(minOf(MIN_WIDTH, screen.width), screen.width)
-        val height = (saved?.height?.takeIf { it > 0 } ?: DEFAULT_HEIGHT)
+        val height = (usable?.height?.takeIf { it > 0 } ?: DEFAULT_HEIGHT)
             .coerceIn(minOf(MIN_HEIGHT, screen.height), screen.height)
         return DesktopMainWindowBounds(
-            x = (saved?.x ?: (screen.x + (screen.width - width) / 2))
+            x = (usable?.x ?: (screen.x + (screen.width - width) / 2))
                 .coerceIn(screen.x, screen.x + screen.width - width),
-            y = (saved?.y ?: (screen.y + (screen.height - height) / 2))
+            y = (usable?.y ?: (screen.y + (screen.height - height) / 2))
                 .coerceIn(screen.y, screen.y + screen.height - height),
             width = width,
             height = height,
