@@ -950,7 +950,7 @@ internal fun BitChordDesktopApp(
     var signInBusy by remember { mutableStateOf<String?>(null) }
     var signInError by remember { mutableStateOf<String?>(null) }
     var browserSignInJob by remember { mutableStateOf<Job?>(null) }
-    val interactiveSignInBrowser = remember { DesktopBrowserSignIn.preferred() }
+    val interactiveSignInBrowsers = remember { DesktopBrowserSignIn.installed() }
     val activeAccount = accounts.firstOrNull { it.accountId == activeAccountId } ?: accounts.firstOrNull()
     // The account's own library, fetched once a session is in force.
     var libraryState by remember { mutableStateOf<UiState<LibraryPage>>(UiState.Loading) }
@@ -2636,10 +2636,11 @@ internal fun BitChordDesktopApp(
     }
 
 
-    LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs) {
+    LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, playback.seeks) {
         val snapshot = playbackEngine.state.value
         DesktopScrobbling.onPlaybackStateChanged(snapshot)
         DesktopWindowsMedia.publish(snapshot)
+        DesktopMacMedia.publish(snapshot)
     }
     // Refetched on opening the page rather than cached for the session: the
     // point of it is that something played elsewhere shows up here.
@@ -5589,7 +5590,7 @@ internal fun BitChordDesktopApp(
                         DesktopSignInDialog(
                             busy = signInBusy,
                             error = signInError,
-                            interactiveBrowser = interactiveSignInBrowser,
+                            interactiveBrowsers = interactiveSignInBrowsers,
                             webSignInAvailable = DesktopWebSignIn.available,
                             onWebSignIn = {
                                 browserSignInJob?.cancel()
@@ -5619,6 +5620,24 @@ internal fun BitChordDesktopApp(
                                     try {
                                         val cookie = DesktopBrowserSignIn.capture(browser)
                                         signIn(cookie, browser.label)
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        signInError = failure.message ?: "Could not complete browser sign-in."
+                                    } finally {
+                                        signInBusy = null
+                                        browserSignInJob = null
+                                    }
+                                }
+                            },
+                            onDefaultBrowserSignIn = {
+                                browserSignInJob?.cancel()
+                                browserSignInJob = scope.launch {
+                                    signInError = null
+                                    signInBusy = DesktopBrowserSignIn.DEFAULT_BROWSER_BUSY
+                                    try {
+                                        val captured = DesktopBrowserSignIn.openDefaultAndWait()
+                                        signIn(captured.cookie, captured.label, captured.sourceProfile)
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                         throw cancelled
                                     } catch (failure: Exception) {
@@ -5783,7 +5802,7 @@ internal fun BitChordDesktopApp(
                                         try {
                                             // Reuse the account verification and session storage
                                             // from the existing Settings sign-in path.
-                                            val browser = interactiveSignInBrowser
+                                            val browser = interactiveSignInBrowsers.firstOrNull()
                                             val cookie = if (browser != null) {
                                                 DesktopBrowserSignIn.capture(browser)
                                             } else {
@@ -5860,6 +5879,7 @@ internal fun BitChordDesktopApp(
                                     DesktopMusicVideo.stop()
                                     playbackEngine.shutdown() // Existing bounded 2-second audio-thread join.
                                     DesktopWindowsMedia.stop()
+                                    DesktopMacMedia.stop()
                                     DesktopWindowsTaskbarControls.stop()
                                 }
                                 exitProcess(0)

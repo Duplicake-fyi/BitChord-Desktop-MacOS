@@ -125,8 +125,10 @@ internal fun DesktopSpotifyAccountPage(
     var manual by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf("") }
     var signingIn by remember { mutableStateOf(false) }
+    var signInLabel by remember { mutableStateOf("Waiting for Spotify sign-in…") }
     var signInError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val browsers = remember { DesktopBrowserSignIn.installed() }
 
     fun save(value: String) {
         val cookie = value.trim()
@@ -137,11 +139,12 @@ internal fun DesktopSpotifyAccountPage(
         onDismiss()
     }
 
-    fun signIn() {
+    fun signIn(label: String = "Waiting for Spotify sign-in…", capture: suspend () -> String) {
         signInError = null
         signingIn = true
+        signInLabel = label
         scope.launch {
-            runCatching { DesktopWebSignIn.captureSpotify() }
+            runCatching { capture() }
                 .onSuccess(::save)
                 .onFailure { failure ->
                     signInError = failure.message ?: "Could not sign in to Spotify"
@@ -162,15 +165,31 @@ internal fun DesktopSpotifyAccountPage(
         }
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = ::signIn,
+            onClick = { signIn { DesktopWebSignIn.captureSpotify() } },
             enabled = !signingIn,
             colors = ButtonDefaults.buttonColors(containerColor = DesktopForeground, contentColor = DesktopBackground),
         ) {
             Text(when {
-                signingIn -> "Waiting for Spotify sign-in…"
+                signingIn -> signInLabel
                 connected -> "Switch Spotify account"
                 else -> "Sign in with Spotify"
             })
+        }
+        browsers.firstOrNull()?.let { browser ->
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { signIn(browser.label) { DesktopBrowserSignIn.captureSpotify(browser) } },
+                enabled = !signingIn,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesktopForeground),
+            ) {
+                Text("${browser.label} in a browser window")
+            }
+            Text(
+                "Opens ${browser.name} in a separate window. Close it after open.spotify.com loads to finish.",
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = DesktopSecondary,
+            )
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(

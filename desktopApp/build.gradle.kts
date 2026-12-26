@@ -327,6 +327,9 @@ val windowNativeDir = layout.buildDirectory.dir("native-window/$targetOs")
 /** Native WASAPI Exclusive & Steinberg ASIO output engine (`bitchord_audio.dll`). */
 val audioNativeDir = layout.buildDirectory.dir("native-audio/$targetOs")
 
+/** macOS MediaPlayer bridge (`libbitchord_media.dylib`) for Now Playing and media keys. */
+val mediaNativeDir = layout.buildDirectory.dir("native-media/$targetOs")
+
 /**
  * Whether this build is producing the analyser for a platform that is not the one running the
  * build.
@@ -568,8 +571,47 @@ val buildAudioNative by tasks.registering {
     }
 }
 
+val buildMediaNative by tasks.registering {
+    val sourceDir = rootProject.file("native/macos-media")
+    val outputDir = mediaNativeDir.get().asFile
+    val library = File(outputDir, "libbitchord_media.dylib")
+    inputs.dir(sourceDir)
+    inputs.property("target", targetOs)
+    outputs.file(library)
+    onlyIf {
+        if (targetOs != "macos") return@onlyIf false
+        val clang = findOnPath("clang")
+        if (clang == null) {
+            logger.lifecycle("clang is unavailable — building without macOS Now Playing / media-key support.")
+        }
+        clang != null
+    }
+    doLast {
+        val clang = findOnPath("clang") ?: error("clang disappeared while building the macOS media bridge")
+        val javaHome = System.getProperty("java.home")
+        val source = File(sourceDir, "BitChordMedia.m").absolutePath
+        outputDir.mkdirs()
+        providers.exec {
+            commandLine(
+                clang.absolutePath,
+                "-dynamiclib",
+                "-fobjc-arc",
+                "-O2",
+                "-mmacosx-version-min=13.0",
+                "-framework", "Foundation",
+                "-framework", "AppKit",
+                "-framework", "MediaPlayer",
+                "-I$javaHome/include",
+                "-I$javaHome/include/darwin",
+                source,
+                "-o", library.absolutePath,
+            )
+        }.result.get().assertNormalExitValue()
+    }
+}
+
 tasks.named<ProcessResources>("processResources") {
-    dependsOn(buildAnalysisNative, buildWindowNative, buildAudioNative)
+    dependsOn(buildAnalysisNative, buildWindowNative, buildAudioNative, buildMediaNative)
     from(analysisNativeDir) {
         include("*.so", "*.dll", "*.dylib")
         into("native")
@@ -580,6 +622,10 @@ tasks.named<ProcessResources>("processResources") {
     }
     from(audioNativeDir) {
         include("*.dll")
+        into("native")
+    }
+    from(mediaNativeDir) {
+        include("*.dylib")
         into("native")
     }
     if (targetOs == "windows") {

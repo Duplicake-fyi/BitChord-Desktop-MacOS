@@ -95,34 +95,61 @@ internal object DesktopBrowserCookies {
     }.sortedBy { it.label }
 
     /** Reads [profile]'s YouTube cookies as a `Cookie` header value. */
-    fun read(profile: Profile): Result {
+    fun read(profile: Profile): Result = readInternal(profile, "%youtube.com", requireSigning = true)
+
+    /** Reads cookies matching [hostPattern] from [profile] (used by interactive Spotify sign-in). */
+    internal fun readFor(profile: Profile, hostPattern: String): Result =
+        readInternal(profile, hostPattern, requireSigning = false)
+
+    private fun readInternal(profile: Profile, hostPattern: String, requireSigning: Boolean): Result {
         if (!Files.isReadable(profile.database)) return Result.Unavailable("its cookie store cannot be read")
-        val copy = runCatching {
-            Files.createTempFile("bitchord-cookies", ".sqlite").also {
-                Files.copy(profile.database, it, StandardCopyOption.REPLACE_EXISTING)
+        val copyDir = runCatching { Files.createTempDirectory("bitchord-cookies") }
+            .getOrElse { return Result.Unavailable("its cookie store could not be copied: ${it.message}") }
+        val copy = copyDir.resolve("cookies.sqlite")
+        val copied = runCatching {
+            Files.copy(profile.database, copy, StandardCopyOption.REPLACE_EXISTING)
+            // A running browser may not have checkpointed its WAL; copy the sidecars too so
+            // SQLite can recover recent cookies from the snapshot.
+            for (suffix in listOf("-wal", "-shm")) {
+                val sidecar = profile.database.resolveSibling(profile.database.fileName.toString() + suffix)
+                if (Files.isRegularFile(sidecar)) {
+                    runCatching {
+                        Files.copy(
+                            sidecar,
+                            copy.resolveSibling(copy.fileName.toString() + suffix),
+                            StandardCopyOption.REPLACE_EXISTING,
+                        )
+                    }
+                }
             }
-        }.getOrElse { return Result.Unavailable("its cookie store could not be copied: ${it.message}") }
+        }
+        if (copied.isFailure) {
+            runCatching { copyDir.toFile().deleteRecursively() }
+            return Result.Unavailable("its cookie store could not be copied: ${copied.exceptionOrNull()?.message}")
+        }
 
         try {
             val jar = when (profile.family) {
-                Family.FIREFOX -> readFirefox(copy)
-                Family.CHROMIUM -> readChromium(copy, profile)
+                Family.FIREFOX -> readFirefox(copy, hostPattern)
+                Family.CHROMIUM -> readChromium(copy, profile, hostPattern)
             }
             return when {
                 jar is Result.Unavailable -> jar
-                jar is Result.Session && !hasSigningSecret(jar.cookie) -> Result.SignedOut
+                jar !is Result.Session || jar.cookie.isBlank() -> Result.SignedOut
+                requireSigning && !hasSigningSecret(jar.cookie) -> Result.SignedOut
                 else -> jar
             }
         } finally {
-            runCatching { Files.deleteIfExists(copy) }
+            runCatching { copyDir.toFile().deleteRecursively() }
         }
     }
 
-    private fun readFirefox(database: Path): Result = query(database) { connection ->
+    private fun readFirefox(database: Path, hostPattern: String): Result = query(database) { connection ->
         val cookies = LinkedHashMap<String, String>()
         connection.prepareStatement(
-            "SELECT name, value FROM moz_cookies WHERE host LIKE '%youtube.com'",
+            "SELECT name, value FROM moz_cookies WHERE host LIKE ?",
         ).use { statement ->
+            statement.setString(1, hostPattern)
             statement.executeQuery().use { rows ->
                 while (rows.next()) {
                     val name = rows.getString(1) ?: continue
@@ -134,11 +161,15 @@ internal object DesktopBrowserCookies {
         Result.Session(cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
     }
 
-    private fun readChromium(database: Path, profile: Profile): Result {
+    private fun readChromium(database: Path, profile: Profile, hostPattern: String): Result {
         val linuxPassword = if (DesktopPlatform.isLinux) {
             profile.secretAttribute?.let { DesktopSecretStore.lookup(mapOf("application" to it)) }
         } else {
             null
+        }
+        // Ask the login Keychain lazily: profiles with only plaintext cookies must not prompt.
+        val macPassword by lazy(LazyThreadSafetyMode.NONE) {
+            if (DesktopPlatform.isMac) profile.secretAttribute?.let(::macKeychainPassword) else null
         }
         val windowsKey = if (DesktopPlatform.isWindows) windowsMasterKey(profile.localState) else null
         return query(database) { connection ->
@@ -146,8 +177,9 @@ internal object DesktopBrowserCookies {
             var undecipherable = 0
             var appBoundSigningCookie = false
             connection.prepareStatement(
-                "SELECT host_key, name, value, encrypted_value FROM cookies WHERE host_key LIKE '%youtube.com'",
+                "SELECT host_key, name, value, encrypted_value FROM cookies WHERE host_key LIKE ?",
             ).use { statement ->
+                statement.setString(1, hostPattern)
                 statement.executeQuery().use { rows ->
                     while (rows.next()) {
                         val host = rows.getString(1).orEmpty()
@@ -157,7 +189,7 @@ internal object DesktopBrowserCookies {
                         val value = when {
                             !plain.isNullOrBlank() -> plain
                             sealed == null || sealed.isEmpty() -> null
-                            else -> decrypt(sealed, host, linuxPassword, windowsKey).also {
+                            else -> decrypt(sealed, host, linuxPassword, windowsKey, if (DesktopPlatform.isMac) macPassword else null).also {
                                 if (it == null) undecipherable++
                                 if (name in SIGNING_COOKIES && sealed.hasPrefix(APP_BOUND_PREFIX)) {
                                     appBoundSigningCookie = true
@@ -170,7 +202,7 @@ internal object DesktopBrowserCookies {
             }
             val jar = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
             when {
-                !hasSigningSecret(jar) && appBoundSigningCookie -> Result.Unavailable(
+                DesktopPlatform.isWindows && !hasSigningSecret(jar) && appBoundSigningCookie -> Result.Unavailable(
                     "its YouTube sign-in is protected by Windows App-Bound Encryption. " +
                         "Import a signed-in Firefox profile or paste the Cookie header instead",
                 )
@@ -188,10 +220,11 @@ internal object DesktopBrowserCookies {
         host: String,
         keyringPassword: ByteArray?,
         windowsKey: ByteArray?,
-    ): String? = if (DesktopPlatform.isWindows) {
-        decryptWindows(sealed, windowsKey, host)
-    } else {
-        decryptLinux(sealed, host, keyringPassword)
+        macPassword: ByteArray?,
+    ): String? = when {
+        DesktopPlatform.isWindows -> decryptWindows(sealed, windowsKey, host)
+        DesktopPlatform.isMac -> decryptMac(sealed, host, macPassword)
+        else -> decryptLinux(sealed, host, keyringPassword)
     }
 
     /** Chromium's AES-GCM cookie format after its browser key has been unwrapped with DPAPI. */
@@ -234,6 +267,48 @@ internal object DesktopBrowserCookies {
         }.getOrElse { return null }
 
         return String(stripHostDigest(plain, host), Charsets.UTF_8)
+    }
+
+    /**
+     * Chromium on macOS encrypts cookies with AES-128-CBC. The password ("Chrome Safe
+     * Storage" and friends) lives in the login Keychain; `security` may ask the user once
+     * to allow access. Key derivation is PBKDF2-HMAC-SHA1 with 1003 iterations.
+     */
+    internal fun decryptMac(sealed: ByteArray, host: String, keychainPassword: ByteArray?): String? {
+        if (sealed.size <= PREFIX_BYTES || keychainPassword == null) return null
+        val version = String(sealed, 0, PREFIX_BYTES, Charsets.US_ASCII)
+        if (version != "v10" && version != "v11") return null
+        val plain = runCatching {
+            val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
+                .generateSecret(PBEKeySpec(String(keychainPassword, Charsets.UTF_8).toCharArray(), SALT, 1003, KEY_BITS))
+                .encoded
+            Cipher.getInstance("AES/CBC/PKCS5Padding").run {
+                init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(ByteArray(16) { ' '.code.toByte() }))
+                doFinal(sealed, PREFIX_BYTES, sealed.size - PREFIX_BYTES)
+            }
+        }.getOrElse { return null }
+        return String(stripHostDigest(plain, host), Charsets.UTF_8)
+    }
+
+    private val macKeychainCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun macKeychainPassword(service: String): ByteArray? {
+        val value = macKeychainCache.computeIfAbsent(service) { name ->
+            runCatching {
+                val process = ProcessBuilder("/usr/bin/security", "find-generic-password", "-w", "-s", name)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                if (!process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                    ""
+                } else if (process.exitValue() != 0) {
+                    ""
+                } else {
+                    process.inputStream.bufferedReader().use { it.readText() }.trim()
+                }
+            }.getOrDefault("")
+        }
+        return value.takeIf(String::isNotEmpty)?.toByteArray(Charsets.UTF_8)
     }
 
     /** Cookie databases at schema 24+ bind encrypted values to their host with this prefix. */
@@ -344,29 +419,52 @@ internal object DesktopBrowserCookies {
 
     private data class ChromiumRoot(val browser: String, val root: Path, val secretAttribute: String?)
 
-    private fun firefoxRoots(): List<Pair<String, Path>> = if (DesktopPlatform.isWindows) {
-        val roaming = System.getenv("APPDATA")?.let(Paths::get) ?: home.resolve("AppData/Roaming")
-        listOf(
-            "Firefox" to roaming.resolve("Mozilla/Firefox/Profiles"),
-            "LibreWolf" to roaming.resolve("librewolf/Profiles"),
-            "Waterfox" to roaming.resolve("Waterfox/Profiles"),
-            "Zen" to roaming.resolve("zen/Profiles"),
-        )
-    } else {
-        LINUX_FIREFOX_ROOTS.map { (name, relative) -> name to home.resolve(relative) }
+    private val MAC_FIREFOX_ROOTS = listOf(
+        "Firefox" to "Library/Application Support/Firefox/Profiles",
+        "LibreWolf" to "Library/Application Support/LibreWolf/Profiles",
+        "Waterfox" to "Library/Application Support/Waterfox/Profiles",
+        "Zen" to "Library/Application Support/zen/Profiles",
+    )
+
+    /** macOS Chromium-family roots with their login-Keychain service names. */
+    private val MAC_CHROMIUM_ROOTS = listOf(
+        Triple("Chrome", "Library/Application Support/Google/Chrome", "Chrome Safe Storage"),
+        Triple("Chromium", "Library/Application Support/Chromium", "Chromium Safe Storage"),
+        Triple("Edge", "Library/Application Support/Microsoft Edge", "Microsoft Edge Safe Storage"),
+        Triple("Brave", "Library/Application Support/BraveSoftware/Brave-Browser", "Brave Safe Storage"),
+        Triple("Vivaldi", "Library/Application Support/Vivaldi", "Vivaldi Safe Storage"),
+        Triple("Opera", "Library/Application Support/com.operasoftware.Opera", "Opera Safe Storage"),
+    )
+
+    private fun firefoxRoots(): List<Pair<String, Path>> = when {
+        DesktopPlatform.isWindows -> {
+            val roaming = System.getenv("APPDATA")?.let(Paths::get) ?: home.resolve("AppData/Roaming")
+            listOf(
+                "Firefox" to roaming.resolve("Mozilla/Firefox/Profiles"),
+                "LibreWolf" to roaming.resolve("librewolf/Profiles"),
+                "Waterfox" to roaming.resolve("Waterfox/Profiles"),
+                "Zen" to roaming.resolve("zen/Profiles"),
+            )
+        }
+        DesktopPlatform.isMac -> MAC_FIREFOX_ROOTS.map { (name, relative) -> name to home.resolve(relative) }
+        else -> LINUX_FIREFOX_ROOTS.map { (name, relative) -> name to home.resolve(relative) }
     }
 
-    private fun chromiumRoots(): List<ChromiumRoot> = if (DesktopPlatform.isWindows) {
-        val local = System.getenv("LOCALAPPDATA")?.let(Paths::get) ?: home.resolve("AppData/Local")
-        listOf(
-            ChromiumRoot("Chrome", local.resolve("Google/Chrome/User Data"), null),
-            ChromiumRoot("Chromium", local.resolve("Chromium/User Data"), null),
-            ChromiumRoot("Edge", local.resolve("Microsoft/Edge/User Data"), null),
-            ChromiumRoot("Brave", local.resolve("BraveSoftware/Brave-Browser/User Data"), null),
-            ChromiumRoot("Vivaldi", local.resolve("Vivaldi/User Data"), null),
-        )
-    } else {
-        LINUX_CHROMIUM_ROOTS.map { (name, spec) ->
+    private fun chromiumRoots(): List<ChromiumRoot> = when {
+        DesktopPlatform.isWindows -> {
+            val local = System.getenv("LOCALAPPDATA")?.let(Paths::get) ?: home.resolve("AppData/Local")
+            listOf(
+                ChromiumRoot("Chrome", local.resolve("Google/Chrome/User Data"), null),
+                ChromiumRoot("Chromium", local.resolve("Chromium/User Data"), null),
+                ChromiumRoot("Edge", local.resolve("Microsoft/Edge/User Data"), null),
+                ChromiumRoot("Brave", local.resolve("BraveSoftware/Brave-Browser/User Data"), null),
+                ChromiumRoot("Vivaldi", local.resolve("Vivaldi/User Data"), null),
+            )
+        }
+        DesktopPlatform.isMac -> MAC_CHROMIUM_ROOTS.map { (name, relative, service) ->
+            ChromiumRoot(name, home.resolve(relative), service)
+        }
+        else -> LINUX_CHROMIUM_ROOTS.map { (name, spec) ->
             ChromiumRoot(name, home.resolve(spec.first), spec.second)
         }
     }

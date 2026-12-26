@@ -179,10 +179,11 @@ internal fun DesktopBackgroundPlaybackHost(
     LaunchedEffect(liveQueue) {
         DesktopConnectHost.onQueueChanged()
     }
-    LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs) {
+    LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, playback.seeks) {
         val state = service.engine.state.value
         DesktopScrobbling.onPlaybackStateChanged(state)
         DesktopWindowsMedia.publish(state)
+        DesktopMacMedia.publish(state)
     }
     val listenTogetherState by DesktopListenTogether.state.collectAsState()
     val selectedSong by service.selectedSong
@@ -252,6 +253,7 @@ internal fun DesktopBackgroundPlaybackHost(
                     DesktopPlaybackWrites.flush()
                     service.close()
                     DesktopWindowsMedia.stop()
+                    DesktopMacMedia.stop()
                     DesktopWindowsTaskbarControls.stop()
                     exitProcess(0)
                 }
@@ -264,6 +266,17 @@ internal fun DesktopBackgroundPlaybackHost(
                 onNext = service::next,
                 onPrevious = service::previous,
                 onStop = service::pause,
+            ),
+        )
+        DesktopMacMedia.start(
+            DesktopMacMedia.Controller(
+                onPlay = service::play,
+                onPause = service::pause,
+                onTogglePlayPause = service::togglePlayPause,
+                onNext = service::next,
+                onPrevious = service::previous,
+                onStop = service::pause,
+                onSeek = service::seek,
             ),
         )
         DesktopWindowsTaskbarControls.start(
@@ -280,6 +293,7 @@ internal fun DesktopBackgroundPlaybackHost(
             DesktopWindowVisibility.onClosedToTray = {}
             pipHost.controller.dispose()
             DesktopWindowsMedia.stop()
+            DesktopMacMedia.stop()
             DesktopWindowsTaskbarControls.stop()
         }
     }

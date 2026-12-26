@@ -64,6 +64,9 @@ jobs:
           ./gradlew :desktopApp:test \
             "-Pbitchord.version=${BITCHORD_VERSION}" --console=plain \
             --tests 'com.music.bitchord.desktop.DesktopAppIconTest' \
+            --tests 'com.music.bitchord.desktop.DesktopMacMediaTest' \
+            --tests 'com.music.bitchord.desktop.DesktopMacPortTest' \
+            --tests 'com.music.bitchord.desktop.DesktopBrowserCookiesTest' \
             --tests 'com.music.bitchord.desktop.DesktopShortcutsTest' \
             --tests 'com.music.bitchord.desktop.DesktopWindowModeTest' \
             --tests 'com.music.bitchord.desktop.DesktopUpdateReliabilityTest' \

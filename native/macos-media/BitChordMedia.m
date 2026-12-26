@@ -1,0 +1,222 @@
+// Native macOS Now Playing / media-key bridge for BitChord Desktop.
+//
+// MediaPlayer's MPNowPlayingInfoCenter publishes the current track to Control Center,
+// the menu bar Now Playing widget, lock screen and AirPods/headset controls. The
+// MPRemoteCommandCenter handlers receive play/pause/next/previous/seek commands from
+// the keyboard media keys and Control Center without Accessibility permissions.
+//
+// This is loaded as a JNI library by DesktopMacMedia (see native/macos-media in the
+// Gradle build) and only ever compiled for macOS.
+
+#import <Foundation/Foundation.h>
+#import <AppKit/AppKit.h>
+#import <MediaPlayer/MediaPlayer.h>
+#import <jni.h>
+#import <dispatch/dispatch.h>
+
+static JavaVM *g_vm = NULL;
+static jobject g_class = NULL;
+static jmethodID g_onButton = NULL;
+static jmethodID g_onSeek = NULL;
+static NSMutableArray *g_targets = nil;
+static BOOL g_handlersInstalled = NO;
+
+// Button codes shared with DesktopMacMedia.kt.
+static const jint BUTTON_PLAY = 0;
+static const jint BUTTON_PAUSE = 1;
+static const jint BUTTON_TOGGLE = 2;
+static const jint BUTTON_NEXT = 3;
+static const jint BUTTON_PREVIOUS = 4;
+static const jint BUTTON_STOP = 5;
+
+static void callJavaButton(jint button) {
+    if (g_vm == NULL || g_class == NULL || g_onButton == NULL) return;
+    JNIEnv *env = NULL;
+    BOOL detach = NO;
+    jint rc = (*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6);
+    if (rc == JNI_EDETACHED) {
+        if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&env, NULL) != JNI_OK) return;
+        detach = YES;
+    }
+    if (env != NULL) {
+        (*env)->CallStaticVoidMethod(env, g_class, g_onButton, button);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    }
+    if (detach) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+static void callJavaSeek(jlong positionMs) {
+    if (g_vm == NULL || g_class == NULL || g_onSeek == NULL) return;
+    JNIEnv *env = NULL;
+    BOOL detach = NO;
+    jint rc = (*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6);
+    if (rc == JNI_EDETACHED) {
+        if ((*g_vm)->AttachCurrentThread(g_vm, (void **)&env, NULL) != JNI_OK) return;
+        detach = YES;
+    }
+    if (env != NULL) {
+        (*env)->CallStaticVoidMethod(env, g_class, g_onSeek, positionMs);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    }
+    if (detach) (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+static NSString *copyString(JNIEnv *env, jstring value) {
+    if (value == NULL) return @"";
+    const char *utf = (*env)->GetStringUTFChars(env, value, NULL);
+    if (utf == NULL) return @"";
+    NSString *result = [NSString stringWithUTF8String:utf] ?: @"";
+    (*env)->ReleaseStringUTFChars(env, value, utf);
+    return result;
+}
+
+static void installHandlers(void) {
+    if (g_handlersInstalled) return;
+    MPRemoteCommandCenter *center = [MPRemoteCommandCenter sharedCommandCenter];
+    if (g_targets == nil) g_targets = [NSMutableArray array];
+
+    void (^add)(MPRemoteCommand *, jint) = ^(MPRemoteCommand *command, jint button) {
+        command.enabled = YES;
+        id token = [command addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+            (void)event;
+            callJavaButton(button);
+            return MPRemoteCommandHandlerStatusSuccess;
+        }];
+        if (token != nil) [g_targets addObject:token];
+    };
+
+    add(center.playCommand, BUTTON_PLAY);
+    add(center.pauseCommand, BUTTON_PAUSE);
+    add(center.togglePlayPauseCommand, BUTTON_TOGGLE);
+    add(center.nextTrackCommand, BUTTON_NEXT);
+    add(center.previousTrackCommand, BUTTON_PREVIOUS);
+    add(center.stopCommand, BUTTON_STOP);
+
+    MPRemoteCommand *seekCommand = center.changePlaybackPositionCommand;
+    seekCommand.enabled = YES;
+    id seekToken = [seekCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
+        if ([event isKindOfClass:[MPChangePlaybackPositionCommandEvent class]]) {
+            MPChangePlaybackPositionCommandEvent *seek = (MPChangePlaybackPositionCommandEvent *)event;
+            callJavaSeek((jlong)(seek.positionTime * 1000.0));
+        }
+        return MPRemoteCommandHandlerStatusSuccess;
+    }];
+    if (seekToken != nil) [g_targets addObject:seekToken];
+    g_handlersInstalled = YES;
+}
+
+static void removeHandlers(void) {
+    if (!g_handlersInstalled) return;
+    MPRemoteCommandCenter *center = [MPRemoteCommandCenter sharedCommandCenter];
+    NSArray<MPRemoteCommand *> *commands = @[
+        center.playCommand, center.pauseCommand, center.togglePlayPauseCommand,
+        center.nextTrackCommand, center.previousTrackCommand, center.stopCommand,
+        center.changePlaybackPositionCommand,
+    ];
+    for (id token in g_targets ?: @[]) {
+        for (MPRemoteCommand *command in commands) [command removeTarget:token];
+    }
+    [g_targets removeAllObjects];
+    g_handlersInstalled = NO;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeStart(JNIEnv *env, jobject thiz) {
+    (void)thiz;
+    if (g_vm == NULL && (*env)->GetJavaVM(env, &g_vm) != JNI_OK) return JNI_FALSE;
+    if (g_class == NULL) {
+        jclass local = (*env)->GetObjectClass(env, thiz);
+        if (local == NULL) return JNI_FALSE;
+        g_onButton = (*env)->GetStaticMethodID(env, local, "onButton", "(I)V");
+        g_onSeek = (*env)->GetStaticMethodID(env, local, "onSeek", "(J)V");
+        if (g_onButton == NULL || g_onSeek == NULL) {
+            (*env)->ExceptionClear(env);
+            (*env)->DeleteLocalRef(env, local);
+            return JNI_FALSE;
+        }
+        g_class = (*env)->NewGlobalRef(env, local);
+        (*env)->DeleteLocalRef(env, local);
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        installHandlers();
+    });
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeStop(JNIEnv *env, jobject thiz) {
+    (void)env;
+    (void)thiz;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        removeHandlers();
+        MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = nil;
+        MPNowPlayingInfoCenter.defaultCenter.playbackState = MPNowPlayingPlaybackStateStopped;
+    });
+    if (g_class != NULL && g_vm != NULL) {
+        JNIEnv *current = NULL;
+        if ((*g_vm)->GetEnv(g_vm, (void **)&current, JNI_VERSION_1_6) == JNI_OK && current != NULL) {
+            (*current)->DeleteGlobalRef(current, g_class);
+        }
+        g_class = NULL;
+    }
+}
+
+JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeUpdate(
+    JNIEnv *env,
+    jobject thiz,
+    jstring title,
+    jstring artist,
+    jstring album,
+    jbyteArray artwork,
+    jboolean isPlaying,
+    jlong positionMs,
+    jlong durationMs
+) {
+    (void)thiz;
+    NSString *titleString = copyString(env, title);
+    NSString *artistString = copyString(env, artist);
+    NSString *albumString = copyString(env, album);
+    NSData *artworkData = nil;
+    if (artwork != NULL) {
+        jsize length = (*env)->GetArrayLength(env, artwork);
+        if (length > 0) {
+            jbyte *bytes = (*env)->GetByteArrayElements(env, artwork, NULL);
+            if (bytes != NULL) {
+                artworkData = [NSData dataWithBytes:bytes length:(NSUInteger)length];
+                (*env)->ReleaseByteArrayElements(env, artwork, bytes, JNI_ABORT);
+            }
+        }
+    }
+    const BOOL playing = isPlaying == JNI_TRUE;
+    const double position = (double)positionMs / 1000.0;
+    const double duration = (double)durationMs / 1000.0;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+        if (titleString.length == 0) {
+            center.nowPlayingInfo = nil;
+            center.playbackState = MPNowPlayingPlaybackStateStopped;
+            return;
+        }
+        NSMutableDictionary<NSString *, id> *info = [NSMutableDictionary dictionary];
+        info[MPMediaItemPropertyTitle] = titleString;
+        info[MPMediaItemPropertyArtist] = artistString;
+        if (albumString.length > 0) info[MPMediaItemPropertyAlbumTitle] = albumString;
+        if (duration > 0) info[MPMediaItemPropertyPlaybackDuration] = @(duration);
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(position);
+        info[MPNowPlayingInfoPropertyPlaybackRate] = @(playing ? 1.0 : 0.0);
+        info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @1.0;
+        info[MPNowPlayingInfoPropertyMediaType] = @(MPNowPlayingInfoMediaTypeAudio);
+        if (artworkData.length > 0) {
+            NSImage *image = [[NSImage alloc] initWithData:artworkData];
+            if (image != nil && image.size.width > 0 && image.size.height > 0) {
+                MPMediaItemArtwork *art = [[MPMediaItemArtwork alloc] initWithBoundsSize:image.size
+                    requestHandler:^NSImage *(CGSize size) {
+                        (void)size;
+                        return image;
+                    }];
+                info[MPMediaItemPropertyArtwork] = art;
+            }
+        }
+        center.nowPlayingInfo = info;
+        center.playbackState = playing ? MPNowPlayingPlaybackStatePlaying : MPNowPlayingPlaybackStatePaused;
+    });
+}

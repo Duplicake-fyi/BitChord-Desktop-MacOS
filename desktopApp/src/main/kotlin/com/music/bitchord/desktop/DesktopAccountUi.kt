@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.ui.icons.BitChordIcons
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -330,10 +331,11 @@ private fun DesktopSelectorAction(
 /** Signing in: in-app JavaFX WebView first; secure browser and imported sessions as fallbacks. */
 @Composable
 internal fun DesktopSignInDialog(
-    interactiveBrowser: DesktopBrowserSignIn.Browser?,
+    interactiveBrowsers: List<DesktopBrowserSignIn.Browser>,
     webSignInAvailable: Boolean,
     onWebSignIn: () -> Unit,
     onBrowserSignIn: (DesktopBrowserSignIn.Browser) -> Unit,
+    onDefaultBrowserSignIn: () -> Unit,
     onImport: (DesktopBrowserCookies.Profile) -> Unit,
     onPaste: (String) -> Unit,
     busy: String?,
@@ -348,10 +350,14 @@ internal fun DesktopSignInDialog(
     var pasted by remember { mutableStateOf("") }
     val browserListState = rememberLazyListState()
     LaunchedEffect(Unit) {
-        profiles = withContext(Dispatchers.IO) {
-            DesktopBrowserCookies.profiles().filterNot {
-                DesktopPlatform.isWindows && it.family == DesktopBrowserCookies.Family.CHROMIUM
+        while (true) {
+            val found = withContext(Dispatchers.IO) {
+                DesktopBrowserCookies.profiles().filterNot {
+                    DesktopPlatform.isWindows && it.family == DesktopBrowserCookies.Family.CHROMIUM
+                }
             }
+            profiles = found
+            delay(3_000L)
         }
     }
 
@@ -382,14 +388,21 @@ internal fun DesktopSignInDialog(
                 modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp),
             )
             Text(
-                if (webSignInAvailable) {
-                    "Sign in right from BitChord. If Google does not allow this embedded browser, " +
-                        "use the secure Chrome/Edge option or an existing browser profile below."
-                } else if (interactiveBrowser != null) {
-                    "Sign in using ${interactiveBrowser.label}, then close its browser window " +
-                        "after YouTube Music opens to return to BitChord."
-                } else {
-                    "Choose a signed-in browser profile to connect to YouTube Music."
+                when {
+                    DesktopPlatform.isMac && interactiveBrowsers.isNotEmpty() && webSignInAvailable ->
+                        "Sign in right from BitChord, open YouTube Music in your default browser, " +
+                            "or use a separate browser window or an existing profile below."
+                    DesktopPlatform.isMac && webSignInAvailable ->
+                        "Sign in right from BitChord, or open YouTube Music in your default browser " +
+                            "and this dialog will connect automatically once you are signed in."
+                    webSignInAvailable ->
+                        "Sign in right from BitChord. If Google does not allow this embedded browser, " +
+                            "use the secure browser option or an existing browser profile below."
+                    interactiveBrowsers.isNotEmpty() ->
+                        "Sign in using ${interactiveBrowsers.first().label}, then close its browser " +
+                            "window after YouTube Music opens to return to BitChord."
+                    else ->
+                        "Choose a signed-in browser profile to connect to YouTube Music."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = DesktopSecondary,
@@ -482,8 +495,36 @@ internal fun DesktopSignInDialog(
                             }
                         }
                     }
-                    interactiveBrowser?.let { browser ->
-                        item(key = "interactive-browser") {
+                    if (DesktopPlatform.isMac) {
+                        item(key = "default-browser") {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 62.dp)
+                                    .clickable(enabled = busy == null, onClick = onDefaultBrowserSignIn)
+                                    .padding(horizontal = 22.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Open in my browser", color = DesktopForeground)
+                                    Text(
+                                        if (busy == DesktopBrowserSignIn.DEFAULT_BROWSER_BUSY) {
+                                            "Finish signing in at music.youtube.com; BitChord will connect automatically"
+                                        } else {
+                                            "Opens music.youtube.com in your default browser, then connects automatically"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DesktopSecondary,
+                                    )
+                                }
+                                if (busy == DesktopBrowserSignIn.DEFAULT_BROWSER_BUSY) {
+                                    CircularProgressIndicator(color = DesktopAccent, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                    }
+                    interactiveBrowsers.forEach { browser ->
+                        item(key = "interactive-browser-${browser.name}") {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -496,9 +537,9 @@ internal fun DesktopSignInDialog(
                                     Text(browser.label, color = DesktopForeground)
                                     Text(
                                         if (busy == browser.label) {
-                                            "Finish signing in, then close Chrome"
+                                            "Finish signing in, then close ${browser.name}"
                                         } else {
-                                            "Opens normal Chrome; close it when signed in"
+                                            "Opens ${browser.name} in a separate window; close it when signed in"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DesktopSecondary,
@@ -510,7 +551,7 @@ internal fun DesktopSignInDialog(
                             }
                         }
                     }
-                    if (found.isEmpty() && interactiveBrowser == null) {
+                    if (found.isEmpty() && interactiveBrowsers.isEmpty()) {
                         item {
                             Text(
                                 DesktopStrings["d_no_browser_profile_was_found_on_this_machine", "No browser profile was found on this machine."],
