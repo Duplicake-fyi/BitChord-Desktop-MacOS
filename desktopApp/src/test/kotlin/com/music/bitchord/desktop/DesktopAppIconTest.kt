@@ -74,16 +74,31 @@ class DesktopAppIconTest {
         } finally { preferences.removeNode() }
     }
 
-    @Test fun bothUploadedIconsRenderDistinctTrayPixelsAtEverySupportedSize() = runBlocking {
+    @Test fun uploadedIconsRenderDistinctTrayPixelsAndMatchingCoverageAtEverySupportedSize() = runBlocking {
         for (size in listOf(22, 32, 48)) {
-            val dark = assertNotNull(renderTraySvg(Res.readBytes(DesktopAppIcon.DARK.svgPath), size))
-            val light = assertNotNull(renderTraySvg(Res.readBytes(DesktopAppIcon.LIGHT.svgPath), size))
+            val rendered = DesktopAppIcon.entries.associateWith { icon ->
+                assertNotNull(renderTraySvg(Res.readBytes(icon.svgPath), size))
+            }
+            val dark = rendered.getValue(DesktopAppIcon.DARK)
+            val light = rendered.getValue(DesktopAppIcon.LIGHT)
+            val red = rendered.getValue(DesktopAppIcon.RED)
             val at = ((size / 5) * size + size / 2) * 4
             fun channel(icon: TrayPixmap, offset: Int) = icon.data[at + offset].toInt() and 0xff
             assertTrue(channel(dark, 0) > 240, "Dark tray background must be visible")
             assertTrue(channel(light, 0) > 240, "Light tray background must be visible")
             assertTrue(channel(dark, 1) < 90, "Dark tray pixels must stay dark")
             assertTrue(channel(light, 1) > 220, "Light tray pixels must stay light")
+            assertTrue(channel(red, 1) > 150 && channel(red, 2) < 120, "Red tray background must stay red")
+            // Every icon uses the same canvas and rounded-square coverage: transparent corners,
+            // opaque edges, and identical dimensions.
+            var opaqueDark = 0; var opaqueLight = 0; var opaqueRed = 0
+            for (offset in 0 until size * size * 4 step 4) {
+                if ((dark.data[offset].toInt() and 0xff) > 0) opaqueDark++
+                if ((light.data[offset].toInt() and 0xff) > 0) opaqueLight++
+                if ((red.data[offset].toInt() and 0xff) > 0) opaqueRed++
+            }
+            assertTrue(kotlin.math.abs(opaqueDark - opaqueLight) <= size * 2, "Light coverage $opaqueLight vs dark $opaqueDark at $size")
+            assertTrue(kotlin.math.abs(opaqueDark - opaqueRed) <= size * 2, "Red coverage $opaqueRed vs dark $opaqueDark at $size")
         }
     }
 }

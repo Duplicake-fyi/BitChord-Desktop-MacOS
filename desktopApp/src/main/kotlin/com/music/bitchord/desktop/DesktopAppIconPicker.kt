@@ -52,6 +52,7 @@ internal fun DesktopAppIconPicker() {
                     when (icon) {
                         DesktopAppIcon.DARK -> DesktopStrings["d_app_icon_dark", "Dark"]
                         DesktopAppIcon.LIGHT -> DesktopStrings["d_app_icon_light", "Light"]
+                        DesktopAppIcon.RED -> DesktopStrings["d_app_icon_red", "Red"]
                     },
                     color = palette.foreground,
                     style = MaterialTheme.typography.labelLarge,

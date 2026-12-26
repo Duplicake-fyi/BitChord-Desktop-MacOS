@@ -3,6 +3,7 @@ package com.music.bitchord.desktop
 import bitchord.desktopapp.generated.resources.Res
 import bitchord.desktopapp.generated.resources.app_icon
 import bitchord.desktopapp.generated.resources.app_icon_light
+import bitchord.desktopapp.generated.resources.app_icon_red
 import java.util.prefs.Preferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,7 @@ internal enum class DesktopAppIcon(
 ) {
     DARK(Res.drawable.app_icon, "drawable/app_icon_dark.svg"),
     LIGHT(Res.drawable.app_icon_light, "drawable/app_icon_light_source.svg"),
+    RED(Res.drawable.app_icon_red, "drawable/app_icon_red_source.svg"),
 }
 
 internal object DesktopAppIconSettings {
