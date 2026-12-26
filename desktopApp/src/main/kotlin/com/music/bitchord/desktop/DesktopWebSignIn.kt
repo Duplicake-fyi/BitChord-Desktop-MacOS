@@ -94,7 +94,7 @@ internal object DesktopWebSignIn {
         // The page's host, since the window has no address bar to show it.
         private val where = Label().apply { style = "-fx-text-fill: #aaaaaa;" }
         private val guidance = Label().apply {
-            text = "If Google blocks this embedded browser, close it and use Open in my browser, a separate browser window or an existing profile in BitChord."
+            text = "If Google blocks this embedded browser, close it and choose Paste a cookie instead in BitChord."
             style = "-fx-text-fill: #aaaaaa; -fx-font-size: 11px;"
             isWrapText = true
             maxWidth = 460.0
@@ -117,7 +117,7 @@ internal object DesktopWebSignIn {
                     } else {
                         guidance.text = "YouTube Music session is not ready yet. Finish Google sign-in " +
                             "and select the correct profile, then try again. " +
-                            "If Google blocks this window, close it and use Open in my browser instead."
+                            "If Google blocks this window, close it and use Paste a cookie instead."
                     }
                 }
                 bar.children += confirm

@@ -33,7 +33,7 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
     properties (`apple.awt.fullWindowContent`, `apple.awt.transparentTitleBar`,
     `apple.awt.windowTitleVisible=false`) extend the app content under the title bar so
     there is no separate opaque macOS title-bar strip;
-  - the sidebar/header band reserves a 28 dp title-bar band and a 78 dp leading inset so
+  - the sidebar/header band reserves a 32 dp title-bar band and a 78 dp leading inset so
     the sidebar collapse toggle aligns with the traffic lights; the BitChord wordmark is
     omitted in windowed mode (it returns in fullscreen where native controls are hidden);
   - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
@@ -65,24 +65,11 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
     stop and scrub-to-position commands and routes them to the player;
   - the library is loaded lazily; if `clang` was unavailable at build time the app falls
     back to in-window Compose media-key handling only.
-- **Browser-based sign-in**:
-  - **Open in my browser** (macOS): opens YouTube Music in the default browser, polls
-    installed browser profiles every 2 seconds for up to 5 minutes and saves the first
-    signed-in session automatically — no cookie pasting;
-  - macOS profile import supports Firefox, Zen, LibreWolf and Waterfox
-    (`~/Library/Application Support/<browser>/Profiles/.../cookies.sqlite`), plus
-    Chrome, Chromium, Edge, Brave, Vivaldi and Opera
-    (`~/Library/Application Support/...` cookie databases decrypted with the browser's
-    login-Keychain "Safe Storage" key, AES-128-CBC/PBKDF2 1003 iterations; macOS may ask
-    once to allow `security` access);
-  - **Sign in with Chrome/Edge/Brave/Firefox/Zen/...**: opens a separate browser window
-    with a dedicated BitChord profile, waits for the window to close, then captures the
-    YouTube Music session (Chromium via a short headless DevTools pass, Firefox-family
-    directly from its profile database);
-  - Spotify accounts can also use a separate browser window to capture `sp_dc`; the
-    embedded JavaFX sign-in and manual token paste remain available as fallbacks;
-  - Safari's `Cookies.binarycookies` is not imported (it normally requires Full Disk
-    Access); use another browser or the in-app sign-in if Safari is your only browser.
+- **Sign-in**: YouTube Music and Spotify sign in only inside BitChord's own embedded JavaFX
+  sign-in window (the same WebKit view used for BotGuard). If the embedded sign-in is
+  blocked, the only fallback is manually pasting the `Cookie` header (YouTube Music) or
+  `sp_dc` value (Spotify). BitChord no longer scans, decrypts, imports, launches or
+  monitors other browsers, and no longer runs a headless Chromium Spotify token fallback.
 - **Updater (check / download / open DMG)**:
   - `DesktopUpdateManager.service` is enabled on macOS; it checks the port repository's
     GitHub Releases API (`Duplicake-fyi/BitChord-Desktop-MacOS`), never the upstream
@@ -110,7 +97,6 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
 - **Keychain for BitChord's own credentials**: tokens use the 0600-file store described
   above rather than macOS Keychain (the login Keychain is only read when importing
   browser cookies).
-- **Safari cookie import** and any browser without a readable cookie database.
 
 ## Known limitations
 

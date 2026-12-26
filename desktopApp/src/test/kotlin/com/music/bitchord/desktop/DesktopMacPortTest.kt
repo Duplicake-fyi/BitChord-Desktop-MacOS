@@ -1,13 +1,5 @@
 package com.music.bitchord.desktop
 
-import java.nio.file.Files
-import java.security.MessageDigest
-import java.sql.DriverManager
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -83,53 +75,5 @@ class DesktopMacPortTest {
         )
         assertNotNull(partial)
         assertNull(partial.asset)
-    }
-
-    @Test
-    fun decryptsMacChromiumAesCbcCookies() {
-        val password = "test-keychain-password"
-        val host = ".youtube.com"
-        val value = "youtube-session-value"
-        val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
-            .generateSecret(PBEKeySpec(password.toCharArray(), "saltysalt".toByteArray(), 1003, 128))
-            .encoded
-        val hostDigest = MessageDigest.getInstance("SHA-256").digest(host.toByteArray())
-        val encrypted = Cipher.getInstance("AES/CBC/PKCS5Padding").run {
-            init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(ByteArray(16) { ' '.code.toByte() }))
-            doFinal(hostDigest + value.toByteArray())
-        }
-        val sealed = "v10".toByteArray() + encrypted
-        assertEquals(value, DesktopBrowserCookies.decryptMac(sealed, host, password.toByteArray()))
-        assertNull(DesktopBrowserCookies.decryptMac(sealed, host, null))
-    }
-
-    @Test
-    fun readsFirefoxCookiesForRequestedHost() {
-        val dir = Files.createTempDirectory("bitchord-firefox-test")
-        try {
-            val db = dir.resolve("cookies.sqlite")
-            DriverManager.getConnection("jdbc:sqlite:${db.toAbsolutePath()}").use { connection ->
-                connection.createStatement().use { statement ->
-                    statement.execute("CREATE TABLE moz_cookies (host TEXT, name TEXT, value TEXT)")
-                    statement.execute("INSERT INTO moz_cookies VALUES ('.youtube.com', 'SID', 'sid-value')")
-                    statement.execute("INSERT INTO moz_cookies VALUES ('.youtube.com', '__Secure-3PAPISID', 'secret')")
-                    statement.execute("INSERT INTO moz_cookies VALUES ('.spotify.com', 'sp_dc', 'spotify-cookie')")
-                }
-            }
-            val profile = DesktopBrowserCookies.Profile("Zen", "test", DesktopBrowserCookies.Family.FIREFOX, db)
-            val youtube = DesktopBrowserCookies.read(profile)
-            assertTrue(youtube is DesktopBrowserCookies.Result.Session)
-            assertTrue(youtube.cookie.contains("__Secure-3PAPISID=secret"))
-            val spotify = DesktopBrowserCookies.readFor(profile, "%spotify.com")
-            assertTrue(spotify is DesktopBrowserCookies.Result.Session)
-            assertEquals("sp_dc=spotify-cookie", spotify.cookie)
-        } finally {
-            dir.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun browserDiscoveryIsSafeOnEveryPlatform() {
-        DesktopBrowserSignIn.installed()
     }
 }

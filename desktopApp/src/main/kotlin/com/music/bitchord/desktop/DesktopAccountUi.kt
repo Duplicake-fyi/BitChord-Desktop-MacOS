@@ -328,15 +328,11 @@ private fun DesktopSelectorAction(
     }
 }
 
-/** Signing in: in-app JavaFX WebView first; secure browser and imported sessions as fallbacks. */
+/** Signing in: in-app JavaFX WebView, with a manually pasted Cookie header fallback. */
 @Composable
 internal fun DesktopSignInDialog(
-    interactiveBrowsers: List<DesktopBrowserSignIn.Browser>,
     webSignInAvailable: Boolean,
     onWebSignIn: () -> Unit,
-    onBrowserSignIn: (DesktopBrowserSignIn.Browser) -> Unit,
-    onDefaultBrowserSignIn: () -> Unit,
-    onImport: (DesktopBrowserCookies.Profile) -> Unit,
     onPaste: (String) -> Unit,
     busy: String?,
     error: String?,
@@ -345,21 +341,8 @@ internal fun DesktopSignInDialog(
     // A sign-in prompt is above the account picker. Keep its current dismiss/cancel behavior,
     // but never let Escape reach a player or account underneath it.
     DesktopRegisterFlyout(DesktopFlyoutLayer.DIALOG)
-    var profiles by remember { mutableStateOf<List<DesktopBrowserCookies.Profile>?>(null) }
     var pasting by remember { mutableStateOf(false) }
     var pasted by remember { mutableStateOf("") }
-    val browserListState = rememberLazyListState()
-    LaunchedEffect(Unit) {
-        while (true) {
-            val found = withContext(Dispatchers.IO) {
-                DesktopBrowserCookies.profiles().filterNot {
-                    DesktopPlatform.isWindows && it.family == DesktopBrowserCookies.Family.CHROMIUM
-                }
-            }
-            profiles = found
-            delay(3_000L)
-        }
-    }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(
@@ -388,21 +371,11 @@ internal fun DesktopSignInDialog(
                 modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp),
             )
             Text(
-                when {
-                    DesktopPlatform.isMac && interactiveBrowsers.isNotEmpty() && webSignInAvailable ->
-                        "Sign in right from BitChord, open YouTube Music in your default browser, " +
-                            "or use a separate browser window or an existing profile below."
-                    DesktopPlatform.isMac && webSignInAvailable ->
-                        "Sign in right from BitChord, or open YouTube Music in your default browser " +
-                            "and this dialog will connect automatically once you are signed in."
-                    webSignInAvailable ->
-                        "Sign in right from BitChord. If Google does not allow this embedded browser, " +
-                            "use the secure browser option or an existing browser profile below."
-                    interactiveBrowsers.isNotEmpty() ->
-                        "Sign in using ${interactiveBrowsers.first().label}, then close its browser " +
-                            "window after YouTube Music opens to return to BitChord."
-                    else ->
-                        "Choose a signed-in browser profile to connect to YouTube Music."
+                if (webSignInAvailable) {
+                    "Sign in right from BitChord. BitChord never reads or launches other browsers; " +
+                        "if the embedded sign-in is blocked, you can paste a cookie header instead."
+                } else {
+                    "Paste the Cookie header for music.youtube.com. BitChord never reads or launches other browsers."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = DesktopSecondary,
@@ -416,185 +389,86 @@ internal fun DesktopSignInDialog(
                     modifier = Modifier.padding(horizontal = 22.dp).padding(bottom = 8.dp),
                 )
             }
-            when {
-                pasting -> {
-                    Text(
-                        DesktopStrings["d_paste_the_cookie_header_for_music_youtube_com", "Paste the Cookie header for music.youtube.com."],
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DesktopSecondary,
-                        modifier = Modifier.padding(horizontal = 22.dp),
-                    )
-                    BasicTextField(
-                        value = pasted,
-                        onValueChange = { pasted = it },
-                        singleLine = false,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = DesktopForeground),
-                        cursorBrush = SolidColor(DesktopAccent),
-                        modifier = Modifier
-                            .padding(horizontal = 22.dp, vertical = 10.dp)
-                            .fillMaxWidth()
-                            .heightIn(min = 84.dp, max = 160.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(DesktopForeground.copy(alpha = 0.08f))
-                            .padding(12.dp),
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.End,
+            if (pasting) {
+                Text(
+                    DesktopStrings["d_paste_the_cookie_header_for_music_youtube_com", "Paste the Cookie header for music.youtube.com."],
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesktopSecondary,
+                    modifier = Modifier.padding(horizontal = 22.dp),
+                )
+                BasicTextField(
+                    value = pasted,
+                    onValueChange = { pasted = it },
+                    singleLine = false,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = DesktopForeground),
+                    cursorBrush = SolidColor(DesktopAccent),
+                    modifier = Modifier
+                        .padding(horizontal = 22.dp, vertical = 10.dp)
+                        .fillMaxWidth()
+                        .heightIn(min = 84.dp, max = 160.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(DesktopForeground.copy(alpha = 0.08f))
+                        .padding(12.dp),
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = { pasting = false }) { Text(DesktopStrings["back", "Back"], color = DesktopSecondary) }
+                    TextButton(
+                        onClick = { onPaste(pasted.trim()) },
+                        enabled = pasted.isNotBlank() && busy == null,
                     ) {
-                        TextButton(onClick = { pasting = false }) { Text(DesktopStrings["back", "Back"], color = DesktopSecondary) }
-                        TextButton(
-                            onClick = { onPaste(pasted.trim()) },
-                            enabled = pasted.isNotBlank() && busy == null,
-                        ) {
-                            Text(DesktopStrings["sign_in", "Sign in"], color = DesktopAccent)
-                        }
+                        Text(DesktopStrings["sign_in", "Sign in"], color = DesktopAccent)
                     }
                 }
-                profiles == null -> Row(
-                    Modifier.fillMaxWidth().padding(22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(color = DesktopAccent, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(DesktopStrings["d_looking_for_browsers", "Looking for browsers…"], color = DesktopSecondary)
-                }
-                else -> LazyColumn(
-                    state = browserListState,
-                    modifier = Modifier.heightIn(max = 320.dp).desktopTopScrollFade(browserListState),
-                ) {
-                    val found = profiles.orEmpty()
+            } else {
+                Column {
                     if (webSignInAvailable) {
-                        item(key = "in-app-webview") {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 68.dp)
-                                    .clickable(enabled = busy == null, onClick = onWebSignIn)
-                                    .padding(horizontal = 22.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Sign in inside BitChord", color = DesktopForeground)
-                                    Text(
-                                        if (busy == "In-app YouTube Music") {
-                                            "Complete sign-in in the BitChord window, then choose Use this profile"
-                                        } else {
-                                            "Embedded YouTube Music sign-in · choose your Google profile"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DesktopSecondary,
-                                    )
-                                }
-                                if (busy == "In-app YouTube Music") {
-                                    CircularProgressIndicator(
-                                        color = DesktopAccent,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (DesktopPlatform.isMac) {
-                        item(key = "default-browser") {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 62.dp)
-                                    .clickable(enabled = busy == null, onClick = onDefaultBrowserSignIn)
-                                    .padding(horizontal = 22.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Open in my browser", color = DesktopForeground)
-                                    Text(
-                                        if (busy == DesktopBrowserSignIn.DEFAULT_BROWSER_BUSY) {
-                                            "Finish signing in at music.youtube.com; BitChord will connect automatically"
-                                        } else {
-                                            "Opens music.youtube.com in your default browser, then connects automatically"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DesktopSecondary,
-                                    )
-                                }
-                                if (busy == DesktopBrowserSignIn.DEFAULT_BROWSER_BUSY) {
-                                    CircularProgressIndicator(color = DesktopAccent, modifier = Modifier.size(14.dp))
-                                }
-                            }
-                        }
-                    }
-                    interactiveBrowsers.forEach { browser ->
-                        item(key = "interactive-browser-${browser.name}") {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 62.dp)
-                                    .clickable(enabled = busy == null) { onBrowserSignIn(browser) }
-                                    .padding(horizontal = 22.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(browser.label, color = DesktopForeground)
-                                    Text(
-                                        if (busy == browser.label) {
-                                            "Finish signing in, then close ${browser.name}"
-                                        } else {
-                                            "Opens ${browser.name} in a separate window; close it when signed in"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DesktopSecondary,
-                                    )
-                                }
-                                if (busy == browser.label) {
-                                    CircularProgressIndicator(color = DesktopAccent, modifier = Modifier.size(14.dp))
-                                }
-                            }
-                        }
-                    }
-                    if (found.isEmpty() && interactiveBrowsers.isEmpty()) {
-                        item {
-                            Text(
-                                DesktopStrings["d_no_browser_profile_was_found_on_this_machine", "No browser profile was found on this machine."],
-                                style = MaterialTheme.typography.bodySmall,
-                                color = DesktopSecondary,
-                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                    items(found.size, key = { found[it].database.toString() }) { index ->
-                        val profile = found[index]
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .clickable(enabled = busy == null) { onImport(profile) }
-                                .padding(horizontal = 22.dp),
+                                .heightIn(min = 68.dp)
+                                .clickable(enabled = busy == null, onClick = onWebSignIn)
+                                .padding(horizontal = 22.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(profile.label, color = DesktopForeground, modifier = Modifier.weight(1f))
-                            if (busy == profile.label) {
-                                CircularProgressIndicator(color = DesktopAccent, modifier = Modifier.size(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Sign in inside BitChord", color = DesktopForeground)
+                                Text(
+                                    if (busy == "In-app YouTube Music") {
+                                        "Complete sign-in in the BitChord window, then choose Use this profile"
+                                    } else {
+                                        "Embedded YouTube Music sign-in · choose your Google profile"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DesktopSecondary,
+                                )
+                            }
+                            if (busy == "In-app YouTube Music") {
+                                CircularProgressIndicator(
+                                    color = DesktopAccent,
+                                    modifier = Modifier.size(14.dp),
+                                )
                             }
                         }
                     }
-                    item {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .clickable { pasting = true }
-                                .padding(horizontal = 22.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                DesktopIcons.Actions.Paste,
-                                null,
-                                tint = DesktopForeground.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(14.dp))
-                            Text(DesktopStrings["d_paste_a_cookie_instead", "Paste a cookie instead"], color = DesktopForeground)
-                        }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable { pasting = true }
+                            .padding(horizontal = 22.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            DesktopIcons.Actions.Paste,
+                            null,
+                            tint = DesktopForeground.copy(alpha = 0.85f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(DesktopStrings["d_paste_a_cookie_instead", "Paste a cookie instead"], color = DesktopForeground)
                     }
                 }
             }

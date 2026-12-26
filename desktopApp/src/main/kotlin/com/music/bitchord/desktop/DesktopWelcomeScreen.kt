@@ -232,7 +232,7 @@ internal fun DesktopWelcomeScreen(
                             color = DesktopForeground,
                         )
                         Text(
-                            "Finish signing in in the browser window",
+                            "Finish signing in in the BitChord sign-in window",
                             color = DesktopSecondary,
                             style = MaterialTheme.typography.bodySmall,
                         )

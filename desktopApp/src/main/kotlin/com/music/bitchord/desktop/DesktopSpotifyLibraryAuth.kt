@@ -201,34 +201,10 @@ internal object DesktopSpotifyLibraryAuth {
     internal var fxStartedProvider: () -> Boolean = { DesktopPoTokenWebView.isStarted }
 
     @Volatile
-    internal var chromiumAvailableProvider: () -> Boolean = { DesktopSpotifyChromiumToken.isAvailable() }
-
-    @Volatile
     internal var webEngineHarvester: suspend (String) -> HarvestedToken? = { harvestViaWebEngine(it) }
 
-    @Volatile
-    internal var chromiumHarvester: suspend (String) -> HarvestedToken? = {
-        DesktopSpotifyChromiumToken.harvest(it)?.let(::parseTokenPayload)
-    }
-
-    /**
-     * Prefers short-lived out-of-process Chromium when JavaFX is not yet started (or already failed
-     * to load Spotify's web player in this session) so BitChord avoids retaining ~100–200 MB of
-     * JavaFX WebKit RAM or repeating a 15s WebEngine timeout when Chromium succeeds.
-     */
-    internal suspend fun harvestToken(cookie: String): HarvestedToken? {
-        val preferChromium = (!fxStartedProvider() || webEngineFailedInSession) && chromiumAvailableProvider()
-        if (preferChromium) {
-            chromiumHarvester(cookie)?.let { return it }
-            DesktopTrackLog.log("spotify: Chromium capture failed; falling back to JavaFX WebView")
-            return webEngineHarvester(cookie)
-        }
-        webEngineHarvester(cookie)?.let { return it }
-        DesktopTrackLog.log("spotify: JavaFX token capture unavailable; trying local Chromium")
-        return chromiumHarvester(cookie)?.also {
-            webEngineFailedInSession = true
-        }
-    }
+    /** Token capture happens only inside BitChord's own JavaFX WebView; other browsers are never launched. */
+    internal suspend fun harvestToken(cookie: String): HarvestedToken? = webEngineHarvester(cookie)
 
     /**
      * Opens a fresh web-player profile, applies the user's saved session cookie, and observes the

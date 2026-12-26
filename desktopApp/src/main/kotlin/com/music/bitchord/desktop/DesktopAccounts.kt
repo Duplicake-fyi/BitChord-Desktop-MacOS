@@ -35,7 +35,7 @@ data class DesktopGoogleAccount(
     val avatar: String? = null,
     val profiles: List<DesktopYouTubeProfile> = emptyList(),
     val activeProfileId: String? = null,
-    /** The browser profile this session was taken from, as the path of its cookie store. */
+    /** Legacy field from earlier browser-profile imports; no longer populated. */
     val sourceProfile: String? = null,
 )
 
@@ -98,14 +98,10 @@ internal object DesktopAccounts {
             return session
         }
 
-        DesktopTrackLog.log("the stored session has expired; looking for a fresh one in the browser it came from")
-        val renewed = renewFromBrowser(account)
-        if (renewed == null) {
-            // Anonymous rather than broken.
-            DesktopTrackLog.log("could not renew the session; browsing as a guest until it is signed in again")
-            DesktopYouTubeAuth.adopt(null)
-        }
-        return renewed
+        // Sessions are never read or renewed from other browsers; the listener signs in again.
+        DesktopTrackLog.log("the stored session has expired; browsing as a guest until it is signed in again")
+        DesktopYouTubeAuth.adopt(null)
+        return null
     }
 
     /**
@@ -181,34 +177,6 @@ internal object DesktopAccounts {
         // Brand channel: keep what the listener picked, but take the live
         // session's fresh cookie context for everything else.
         return stored
-    }
-
-    /** Reads the source browser's cookies again and saves them if they are live. */
-    private suspend fun renewFromBrowser(account: DesktopGoogleAccount): DesktopYouTubeAuth.Session? {
-        val candidates = DesktopBrowserCookies.profiles()
-        // The one it came from first, then any other holding a live session for the *same account*
-        // — matched on the id the shell reports, not on the path.
-        val ordered = candidates.sortedByDescending { it.database.toString() == account.sourceProfile }
-        for (profile in ordered) {
-            val jar = (DesktopBrowserCookies.read(profile) as? DesktopBrowserCookies.Result.Session)?.cookie
-                ?: continue
-            val scope = DesktopYouTubeSession.adoptSessionScope(jar) ?: continue
-            val belongs = scope.dataSyncId == account.accountId ||
-                (account.sourceProfile != null && profile.database.toString() == account.sourceProfile)
-            if (!belongs) continue
-            DesktopYouTubeAuth.adopt(scope)
-            writeCookie(account.accountId, jar)
-            rememberSource(account, profile.database.toString())
-            DesktopTrackLog.log("renewed the session from ${profile.label}")
-            return scope
-        }
-        return null
-    }
-
-    /** Notes where a renewal came from, so the next one starts there. */
-    private fun rememberSource(account: DesktopGoogleAccount, source: String) {
-        if (account.sourceProfile == source) return
-        write(accounts().map { if (it.accountId == account.accountId) it.copy(sourceProfile = source) else it })
     }
 
     /** Puts the chosen account and channel into force for this process. */

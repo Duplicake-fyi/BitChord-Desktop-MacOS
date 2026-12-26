@@ -9,8 +9,8 @@ import androidx.compose.ui.unit.dp
  * page headers and sidebar controls never sit underneath them.
  */
 internal object DesktopMacCaptionMetrics {
-    /** Native macOS title bar height; traffic lights are vertically centred in this band. */
-    val TITLE_BAR_HEIGHT: Dp = 28.dp
+    /** Native macOS title-bar band; matches the visual centre of the traffic lights. */
+    val TITLE_BAR_HEIGHT: Dp = 32.dp
 
     /** Leading clearance for the three native traffic lights and the gap beside them. */
     val LEADING_CLEARANCE: Dp = 78.dp

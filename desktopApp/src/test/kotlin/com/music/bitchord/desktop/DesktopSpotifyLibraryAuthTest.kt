@@ -14,16 +14,12 @@ import kotlin.test.assertTrue
 
 class DesktopSpotifyLibraryAuthTest {
 
-    private val defaultChromiumHarvester = DesktopSpotifyLibraryAuth.chromiumHarvester
-
     @AfterTest
     fun restoreProviders() {
         DesktopSpotifyLibraryAuth.invalidate()
         DesktopSpotifyLibraryAuth.fxAvailableProvider = { DesktopPoTokenWebView.available }
         DesktopSpotifyLibraryAuth.fxStartedProvider = { DesktopPoTokenWebView.isStarted }
-        DesktopSpotifyLibraryAuth.chromiumAvailableProvider = { DesktopSpotifyChromiumToken.isAvailable() }
         DesktopSpotifyLibraryAuth.webEngineHarvester = { DesktopSpotifyLibraryAuth.harvestViaWebEngine(it) }
-        DesktopSpotifyLibraryAuth.chromiumHarvester = defaultChromiumHarvester
     }
 
     @Test
@@ -41,76 +37,11 @@ class DesktopSpotifyLibraryAuthTest {
     }
 
     @Test
-    fun harvestTokenPrefersChromiumWhenFxNotStartedAndChromiumAvailable() = runBlocking {
-        val order = mutableListOf<String>()
-        val expected = DesktopSpotifyLibraryAuth.HarvestedToken("tok-chr", Long.MAX_VALUE, null)
-        DesktopSpotifyLibraryAuth.fxStartedProvider = { false }
-        DesktopSpotifyLibraryAuth.chromiumAvailableProvider = { true }
-        DesktopSpotifyLibraryAuth.chromiumHarvester = {
-            order += "chromium"
-            expected
-        }
-        DesktopSpotifyLibraryAuth.webEngineHarvester = {
-            order += "webengine"
-            null
-        }
-
-        val actual = DesktopSpotifyLibraryAuth.harvestToken("dummy-sp-dc")
-
-        assertEquals(expected, actual)
-        assertEquals(listOf("chromium"), order)
-    }
-
-    @Test
-    fun harvestTokenFallsBackToWebEngineWhenChromiumFails() = runBlocking {
-        val order = mutableListOf<String>()
-        val expected = DesktopSpotifyLibraryAuth.HarvestedToken("tok-fx", Long.MAX_VALUE, null)
-        DesktopSpotifyLibraryAuth.fxStartedProvider = { false }
-        DesktopSpotifyLibraryAuth.chromiumAvailableProvider = { true }
-        DesktopSpotifyLibraryAuth.chromiumHarvester = {
-            order += "chromium"
-            null
-        }
-        DesktopSpotifyLibraryAuth.webEngineHarvester = {
-            order += "webengine"
-            expected
-        }
-
-        val actual = DesktopSpotifyLibraryAuth.harvestToken("dummy-sp-dc")
-
-        assertEquals(expected, actual)
-        assertEquals(listOf("chromium", "webengine"), order)
-    }
-
-    @Test
-    fun harvestTokenPrefersWebEngineWhenFxAlreadyStarted() = runBlocking {
-        val order = mutableListOf<String>()
-        val expected = DesktopSpotifyLibraryAuth.HarvestedToken("tok-fx", Long.MAX_VALUE, null)
-        DesktopSpotifyLibraryAuth.fxStartedProvider = { true }
-        DesktopSpotifyLibraryAuth.chromiumAvailableProvider = { true }
-        DesktopSpotifyLibraryAuth.webEngineHarvester = {
-            order += "webengine"
-            expected
-        }
-        DesktopSpotifyLibraryAuth.chromiumHarvester = {
-            order += "chromium"
-            null
-        }
-
-        val actual = DesktopSpotifyLibraryAuth.harvestToken("dummy-sp-dc")
-
-        assertEquals(expected, actual)
-        assertEquals(listOf("webengine"), order)
-    }
-
-    @Test
     fun accessTokenHarvestSurvivesCallerCancellationAndCachesForNextCaller() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<DesktopSpotifyLibraryAuth.HarvestedToken>()
         val harvestCount = AtomicInteger(0)
-        DesktopSpotifyLibraryAuth.fxStartedProvider = { false }
-        DesktopSpotifyLibraryAuth.chromiumAvailableProvider = { true }
-        DesktopSpotifyLibraryAuth.chromiumHarvester = {
+        DesktopSpotifyLibraryAuth.webEngineHarvester = {
             harvestCount.incrementAndGet()
             started.complete(Unit)
             release.await()
@@ -138,9 +69,7 @@ class DesktopSpotifyLibraryAuthTest {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<DesktopSpotifyLibraryAuth.HarvestedToken>()
         val harvestCount = AtomicInteger(0)
-        DesktopSpotifyLibraryAuth.fxStartedProvider = { false }
-        DesktopSpotifyLibraryAuth.chromiumAvailableProvider = { true }
-        DesktopSpotifyLibraryAuth.chromiumHarvester = {
+        DesktopSpotifyLibraryAuth.webEngineHarvester = {
             harvestCount.incrementAndGet()
             started.complete(Unit)
             release.await()
@@ -159,23 +88,4 @@ class DesktopSpotifyLibraryAuthTest {
         assertEquals(1, harvestCount.get())
     }
 
-    @Test
-    fun harvestTokenRemembersWebEngineFailureInSession() = runBlocking {
-        val order = mutableListOf<String>()
-        val expected = DesktopSpotifyLibraryAuth.HarvestedToken("tok-chr", Long.MAX_VALUE, null)
-        DesktopSpotifyLibraryAuth.fxStartedProvider = { true }
-        DesktopSpotifyLibraryAuth.chromiumAvailableProvider = { true }
-        DesktopSpotifyLibraryAuth.webEngineHarvester = {
-            order += "webengine"
-            null
-        }
-        DesktopSpotifyLibraryAuth.chromiumHarvester = {
-            order += "chromium"
-            expected
-        }
-
-        assertEquals(expected, DesktopSpotifyLibraryAuth.harvestToken("dummy-sp-dc"))
-        assertEquals(expected, DesktopSpotifyLibraryAuth.harvestToken("dummy-sp-dc"))
-        assertEquals(listOf("webengine", "chromium", "chromium"), order)
-    }
 }

@@ -950,7 +950,6 @@ internal fun BitChordDesktopApp(
     var signInBusy by remember { mutableStateOf<String?>(null) }
     var signInError by remember { mutableStateOf<String?>(null) }
     var browserSignInJob by remember { mutableStateOf<Job?>(null) }
-    val interactiveSignInBrowsers = remember { DesktopBrowserSignIn.installed() }
     val activeAccount = accounts.firstOrNull { it.accountId == activeAccountId } ?: accounts.firstOrNull()
     // The account's own library, fetched once a session is in force.
     var libraryState by remember { mutableStateOf<UiState<LibraryPage>>(UiState.Loading) }
@@ -5590,7 +5589,6 @@ internal fun BitChordDesktopApp(
                         DesktopSignInDialog(
                             busy = signInBusy,
                             error = signInError,
-                            interactiveBrowsers = interactiveSignInBrowsers,
                             webSignInAvailable = DesktopWebSignIn.available,
                             onWebSignIn = {
                                 browserSignInJob?.cancel()
@@ -5599,8 +5597,7 @@ internal fun BitChordDesktopApp(
                                     signInBusy = "In-app YouTube Music"
                                     try {
                                         val cookie = DesktopWebSignIn.captureYouTube()
-                                        // Use the same verified account/session code as the existing
-                                        // Chrome/Edge path (including multi-profile selection).
+                                        // Use the same verified account/session code as the paste path.
                                         signIn(cookie, "In-app YouTube Music")
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                         throw cancelled
@@ -5609,54 +5606,6 @@ internal fun BitChordDesktopApp(
                                     } finally {
                                         signInBusy = null
                                         browserSignInJob = null
-                                    }
-                                }
-                            },
-                            onBrowserSignIn = { browser ->
-                                browserSignInJob?.cancel()
-                                browserSignInJob = scope.launch {
-                                    signInError = null
-                                    signInBusy = browser.label
-                                    try {
-                                        val cookie = DesktopBrowserSignIn.capture(browser)
-                                        signIn(cookie, browser.label)
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        signInError = failure.message ?: "Could not complete browser sign-in."
-                                    } finally {
-                                        signInBusy = null
-                                        browserSignInJob = null
-                                    }
-                                }
-                            },
-                            onDefaultBrowserSignIn = {
-                                browserSignInJob?.cancel()
-                                browserSignInJob = scope.launch {
-                                    signInError = null
-                                    signInBusy = DesktopBrowserSignIn.DEFAULT_BROWSER_BUSY
-                                    try {
-                                        val captured = DesktopBrowserSignIn.openDefaultAndWait()
-                                        signIn(captured.cookie, captured.label, captured.sourceProfile)
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        signInError = failure.message ?: "Could not complete browser sign-in."
-                                    } finally {
-                                        signInBusy = null
-                                        browserSignInJob = null
-                                    }
-                                }
-                            },
-                            onImport = { profile ->
-                                scope.launch {
-                                    when (val found = withContext(Dispatchers.IO) { DesktopBrowserCookies.read(profile) }) {
-                                        is DesktopBrowserCookies.Result.Session ->
-                            signIn(found.cookie, profile.label, profile.database.toString())
-                                        DesktopBrowserCookies.Result.SignedOut ->
-                                            signInError = "${profile.label} is not signed in."
-                                        is DesktopBrowserCookies.Result.Unavailable ->
-                                            signInError = "${profile.label}: ${found.reason}."
                                     }
                                 }
                             },
@@ -5802,13 +5751,8 @@ internal fun BitChordDesktopApp(
                                         try {
                                             // Reuse the account verification and session storage
                                             // from the existing Settings sign-in path.
-                                            val browser = interactiveSignInBrowsers.firstOrNull()
-                                            val cookie = if (browser != null) {
-                                                DesktopBrowserSignIn.capture(browser)
-                                            } else {
-                                                DesktopWebSignIn.captureYouTube()
-                                            }
-                                            signIn(cookie, browser?.label ?: "YouTube Music")
+                                            val cookie = DesktopWebSignIn.captureYouTube()
+                                            signIn(cookie, "In-app YouTube Music")
                                             if (signInError != null || accounts.isEmpty()) {
                                                 welcomeError = signInError ?: "Could not connect YouTube Music."
                                             }

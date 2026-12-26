@@ -755,11 +755,7 @@ internal fun DesktopImmersivePageHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val immersive = LocalDesktopLinuxImmersive.current
-    val headerHeight = if (immersive.active) {
-        val base = immersive.titleBarHeight
-        // 24sp/30sp headline in the 28dp macOS title-bar band would clip; leave 2dp of air.
-        if (DesktopPlatform.isMac) maxOf(base, 30.dp) else base
-    } else 48.dp
+    val headerHeight = if (immersive.active) immersive.titleBarHeight else 48.dp
     Row(
         modifier = modifier
             .fillMaxWidth()

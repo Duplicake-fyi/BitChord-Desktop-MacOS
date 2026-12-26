@@ -173,7 +173,15 @@ internal fun DesktopPlayerSheet(
         } else {
             endPad + (if (onOpenPip != null) 34.dp + 8.dp else 0.dp) + 34.dp + 8.dp
         }
-        val topBarHeight = if (linuxImmersive.active) linuxImmersive.titleBarHeight else 0.dp
+        // On macOS the 40dp player pills need a slightly taller top band than the traffic
+        // lights' 32dp row; centring them inside the same top area keeps them clear of the
+        // window edge instead of half-clipped above it.
+        val playerTopBarHeight = when {
+            !linuxImmersive.active -> 0.dp
+            DesktopPlatform.isMac -> maxOf(linuxImmersive.titleBarHeight, 44.dp)
+            else -> linuxImmersive.titleBarHeight
+        }
+        val topBarHeight = playerTopBarHeight
         val chromeAlpha by animateFloatAsState(
             targetValue = if (chromeVisible) 1f else 0f,
             animationSpec = tween(if (chromeVisible) 180 else 280),
@@ -210,7 +218,7 @@ internal fun DesktopPlayerSheet(
                         .align(Alignment.TopStart)
                         .then(
                             if (linuxImmersive.active) {
-                                Modifier.padding(start = startPad).height(linuxImmersive.titleBarHeight)
+                                Modifier.padding(start = startPad).height(playerTopBarHeight)
                             } else {
                                 Modifier.padding(start = startPad, top = 14.dp, bottom = 14.dp, end = 14.dp)
                             },
@@ -246,7 +254,7 @@ internal fun DesktopPlayerSheet(
                         .align(Alignment.TopEnd)
                         .then(
                             if (linuxImmersive.active) {
-                                Modifier.padding(start = 8.dp, end = endPad).height(linuxImmersive.titleBarHeight)
+                                Modifier.padding(start = 8.dp, end = endPad).height(playerTopBarHeight)
                             } else {
                                 Modifier.padding(top = 14.dp, bottom = 8.dp, start = 8.dp, end = endPad)
                             },
@@ -291,7 +299,7 @@ internal fun DesktopPlayerSheet(
                             .align(Alignment.TopStart)
                             .then(
                                 if (linuxImmersive.active) {
-                                    Modifier.padding(start = startPad).height(linuxImmersive.titleBarHeight)
+                                    Modifier.padding(start = startPad).height(playerTopBarHeight)
                                 } else {
                                     Modifier.padding(start = startPad, top = 14.dp, bottom = 14.dp, end = 14.dp)
                                 },
