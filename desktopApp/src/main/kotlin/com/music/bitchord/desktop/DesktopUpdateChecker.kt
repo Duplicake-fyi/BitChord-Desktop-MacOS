@@ -32,19 +32,23 @@ internal object DesktopUpdateChecker {
 
     internal fun retryableReleaseStatus(status: Int): Boolean = status in setOf(502, 503, 504)
 
+    /** Releases for the macOS port come from the port repository; other desktops keep upstream. */
+    val releaseRepository: String get() = if (DesktopPlatform.isMac) MACOS_REPOSITORY else REPOSITORY
+
     suspend fun discover(channel: Channel, installation: UpdateInstallation): Release? {
         check(DesktopUpdateVersion.parse(currentVersion) != null) { "This development version cannot be compared automatically. Use the official release page." }
+        val repository = releaseRepository
         repeat(3) { attempt ->
-            val response = http.get("https://api.github.com/repos/$REPOSITORY/releases?per_page=100") {
+            val response = http.get("https://api.github.com/repos/$repository/releases?per_page=100") {
                 header("Accept", "application/vnd.github+json")
-                header("User-Agent", "BitChord-Desktop-Revived-updater")
+                header("User-Agent", if (DesktopPlatform.isMac) "BitChord-Desktop-MacOS-updater" else "BitChord-Desktop-Revived-updater")
             }
             val status = response.status.value
             check(status !in setOf(403, 429) || response.headers["X-RateLimit-Remaining"] != "0") {
                 "GitHub update rate limit reached. Try again after the limit resets."
             }
             if (response.status.isSuccess()) {
-                return selectRelease(response.bodyAsText(), channel, installation, currentVersion)
+                return selectRelease(response.bodyAsText(), channel, installation, currentVersion, repository)
             }
             if (attempt == 2 || !retryableReleaseStatus(status)) {
                 error("Update service returned HTTP $status. Try again later.")
@@ -57,7 +61,13 @@ internal object DesktopUpdateChecker {
         error("Update service is unavailable. Try again later.")
     }
 
-    internal fun selectRelease(body: String, channel: Channel, installation: UpdateInstallation, current: String): Release? {
+    internal fun selectRelease(
+        body: String,
+        channel: Channel,
+        installation: UpdateInstallation,
+        current: String,
+        repository: String = REPOSITORY,
+    ): Release? {
         val releases = json.parseToJsonElement(body).jsonArray.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
             fun value(key: String) = obj[key]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -67,7 +77,7 @@ internal object DesktopUpdateChecker {
             val preview = value("prerelease") == "true" || parsed.pre.isNotEmpty()
             if (value("draft") == "true" || (preview && channel == Channel.STABLE) || !isNewer(version, current)) return@mapNotNull null
             val url = value("html_url")
-            if (!officialReleaseUrl(url) || java.net.URI(url).rawPath != "/$REPOSITORY/releases/tag/$tag") return@mapNotNull null
+            if (!officialReleaseUrl(url, repository) || java.net.URI(url).rawPath != "/$repository/releases/tag/$tag") return@mapNotNull null
             val assets = obj["assets"]?.jsonArray.orEmpty().mapNotNull { item ->
                 val a = item as? JsonObject ?: return@mapNotNull null
                 fun field(key: String) = a[key]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -89,16 +99,39 @@ internal object DesktopUpdateChecker {
     }
 
     const val REPOSITORY = "Bntagaaa/BitChord-Desktop-Revived"
-    internal fun officialReleaseUrl(url: String): Boolean = runCatching {
+    const val MACOS_REPOSITORY = "Duplicake-fyi/BitChord-Desktop-MacOS"
+    private val officialRepositories = setOf(REPOSITORY, MACOS_REPOSITORY)
+
+    private fun repositoryForPath(path: String, section: String): String? {
+        val marker = "/releases/$section/"
+        val repo = path.removePrefix("/").substringBefore(marker, "")
+        return repo.takeIf { it in officialRepositories && path.startsWith("/$it$marker") }
+    }
+
+    internal fun officialReleaseUrl(url: String, repository: String? = null): Boolean = runCatching {
         val uri = java.net.URI(url)
+        val allowed = repository?.let { setOf(it) } ?: officialRepositories
+        val matched = allowed.firstOrNull { uri.rawPath.startsWith("/$it/releases/tag/") } ?: return false
+        val tag = uri.rawPath.removePrefix("/$matched/releases/tag/")
         uri.scheme == "https" && uri.host == "github.com" && uri.port == -1 && uri.userInfo == null &&
-            uri.rawPath.startsWith("/$REPOSITORY/releases/tag/") && uri.rawPath.substringAfter("/tag/").isNotBlank() &&
+            tag.isNotBlank() && !tag.contains('/') &&
             !uri.rawPath.contains("..") && !uri.rawPath.contains('%') && uri.query == null && uri.fragment == null
     }.getOrDefault(false)
+
     internal fun assetBelongsToRelease(releaseUrl: String, assetUrl: String): Boolean = runCatching {
-        officialReleaseUrl(releaseUrl) && officialAssetUrl(assetUrl) &&
-            java.net.URI(assetUrl).rawPath.substringBeforeLast('/') == java.net.URI(releaseUrl).rawPath.replace("/releases/tag/", "/releases/download/")
+        val repository = repositoryForPath(java.net.URI(releaseUrl).rawPath, "tag") ?: return false
+        officialReleaseUrl(releaseUrl, repository) && officialAssetUrl(assetUrl, repository) &&
+            java.net.URI(assetUrl).rawPath.substringBeforeLast('/') ==
+            java.net.URI(releaseUrl).rawPath.replace("/releases/tag/", "/releases/download/")
     }.getOrDefault(false)
-    internal fun officialAssetUrl(url: String): Boolean = officialReleaseUrl(url.replace("/releases/download/", "/releases/tag/")) &&
-        java.net.URI(url).rawPath.startsWith("/$REPOSITORY/releases/download/")
+
+    internal fun officialAssetUrl(url: String, repository: String? = null): Boolean = runCatching {
+        val uri = java.net.URI(url)
+        val allowed = repository?.let { setOf(it) } ?: officialRepositories
+        val matched = allowed.firstOrNull { uri.rawPath.startsWith("/$it/releases/download/") } ?: return false
+        val parts = uri.rawPath.removePrefix("/$matched/releases/download/").split('/')
+        uri.scheme == "https" && uri.host == "github.com" && uri.port == -1 && uri.userInfo == null &&
+            parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank() &&
+            !uri.rawPath.contains("..") && !uri.rawPath.contains('%') && uri.query == null && uri.fragment == null
+    }.getOrDefault(false)
 }

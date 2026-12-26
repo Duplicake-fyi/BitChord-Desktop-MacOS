@@ -49,7 +49,7 @@ internal fun DesktopSettingsRows.updateSettingsRows(
     }
     navigationRow("Open updater logs", "Review update diagnostics", service::showLogs)
     navigationRow("Official releases", "Browse releases on GitHub") {
-        DesktopExternalLinks.open("https://github.com/${DesktopUpdateChecker.REPOSITORY}/releases")
+        DesktopExternalLinks.open("https://github.com/${DesktopUpdateChecker.releaseRepository}/releases")
     }
 }
 
@@ -67,7 +67,7 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
 
     val busy = state.phase in setOf(UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.INSTALLING)
     val installing = state.phase == UpdatePhase.INSTALLING
-    val manual = service.installation.format in setOf(UpdateFormat.DEB, UpdateFormat.RPM, UpdateFormat.ARCH, UpdateFormat.UNKNOWN)
+    val manual = service.installation.format in setOf(UpdateFormat.DEB, UpdateFormat.RPM, UpdateFormat.ARCH, UpdateFormat.MACOS_DMG, UpdateFormat.UNKNOWN)
     val dismiss = { if (!installing) service.later() }
 
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 420, popup = true, dismissOnEscape = true) {
@@ -149,14 +149,20 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
             when {
                 state.phase == UpdatePhase.READY -> Button(
                     onClick = {
-                        if (service.canAutoInstall) service.install(onExit)
-                        else service.showDownload()
+                        when {
+                            service.canAutoInstall -> service.install(onExit)
+                            service.installation.format == UpdateFormat.MACOS_DMG -> service.openDownload()
+                            else -> service.showDownload()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth().height(49.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DesktopForeground, contentColor = DesktopBackground),
                 ) {
-                    Text(if (!service.canAutoInstall) "Show verified download" else when (service.installation.format) {
+                    Text(if (!service.canAutoInstall) when (service.installation.format) {
+                        UpdateFormat.MACOS_DMG -> "Open downloaded DMG"
+                        else -> "Show verified download"
+                    } else when (service.installation.format) {
                         UpdateFormat.WINDOWS_SETUP, UpdateFormat.WINDOWS_PORTABLE -> "Update and Restart"
                         else -> "Restart to Update"
                     }, style = MaterialTheme.typography.labelLarge)

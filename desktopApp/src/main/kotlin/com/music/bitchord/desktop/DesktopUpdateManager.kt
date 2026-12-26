@@ -147,11 +147,20 @@ internal class DesktopUpdateService(
     }
 
     fun showDownload() { state.value.file?.parent?.let(::showDirectory) }
+
+    /** Opens the verified package itself when this platform installs it manually (macOS DMG). */
+    fun openDownload() { state.value.file?.let(::showFile) }
     fun showLogs() = showDirectory(DesktopUpdateDiagnostics.directory(mac = DesktopPlatform.isMac))
     private fun showDirectory(path: Path) {
         scope.launch {
             runCatching { Files.createDirectories(path); java.awt.Desktop.getDesktop().open(path.toFile()) }
                 .onFailure { DesktopTrackLog.log("updater: unable to open directory $path (${it.javaClass.simpleName})") }
+        }
+    }
+    private fun showFile(path: Path) {
+        scope.launch {
+            runCatching { java.awt.Desktop.getDesktop().open(path.toFile()) }
+                .onFailure { DesktopTrackLog.log("updater: unable to open $path (${it.javaClass.simpleName})") }
         }
     }
 
@@ -204,8 +213,9 @@ internal class DesktopUpdateService(
 
 internal object DesktopUpdateManager {
     // Filesystem/package ownership probes run on a worker, never during first composition.
-    // macOS builds are distributed as a DMG outside the Windows/Linux updater flow; updates are disabled.
+    // macOS checks the port's GitHub releases, downloads and verifies the DMG, then opens it
+    // for the user to drag into Applications (replacing a running bundle is left to Finder).
     val service: DesktopUpdateService? by lazy {
-        if (DesktopPlatform.isMac) null else DesktopUpdateService(UpdateInstallation.detect())
+        DesktopUpdateService(UpdateInstallation.detect())
     }
 }

@@ -11,6 +11,7 @@ internal enum class UpdateFormat(val suffix: String?, val guidance: String) {
     DEB("-linux-amd64.deb", "Open the verified package with your system package installer. Authorization is handled by your package manager."),
     RPM("-linux-x86_64.rpm", "Open the verified package with your system package installer. Authorization is handled by your package manager."),
     ARCH(null, "Update through pacman or your AUR helper. BitChord will not replace package-managed files."),
+    MACOS_DMG("-macos-arm64.dmg", "Download the verified disk image, open it, and drag BitChord to Applications."),
     UNKNOWN(null, "Automatic installation is unavailable for this installation. See the release instructions."),
 }
 
@@ -59,7 +60,14 @@ internal data class UpdateInstallation(val format: UpdateFormat, val appImage: P
         }.getOrDefault(false)
 
         internal fun classify(os: String, arch: String, image: String?, portable: Boolean, installed: Boolean, owner: String): UpdateInstallation {
-            if (arch.lowercase() !in setOf("amd64", "x86_64", "x64")) return UpdateInstallation(UpdateFormat.UNKNOWN)
+            val normalizedArch = arch.lowercase()
+            val isMacOs = os.startsWith("Mac", true) || os.startsWith("Darwin", true)
+            if (isMacOs) {
+                return UpdateInstallation(
+                    if (normalizedArch in setOf("aarch64", "arm64")) UpdateFormat.MACOS_DMG else UpdateFormat.UNKNOWN,
+                )
+            }
+            if (normalizedArch !in setOf("amd64", "x86_64", "x64")) return UpdateInstallation(UpdateFormat.UNKNOWN)
             if (os.startsWith("Windows", true)) return UpdateInstallation(when {
                 portable -> UpdateFormat.WINDOWS_PORTABLE
                 installed -> UpdateFormat.WINDOWS_SETUP
