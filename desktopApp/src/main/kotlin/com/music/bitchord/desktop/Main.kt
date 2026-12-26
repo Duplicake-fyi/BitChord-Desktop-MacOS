@@ -102,6 +102,10 @@ fun main() {
     }
 }
 
+/** Shared vertical centre of the macOS traffic lights and title-band controls. */
+private const val MAC_TRAFFIC_LIGHT_CENTER_DP = 22f
+private const val MAC_TITLE_BAR_HEIGHT_DP = 22f
+
 /** True while AppKit is showing this window as a native fullscreen Space on macOS. */
 private fun java.awt.Window.isNativeMacFullscreen(): Boolean {
     if (!DesktopPlatform.isMac || !isShowing) return false
@@ -225,15 +229,25 @@ private fun desktopMain(
                 repeat(30) {
                     val metrics = withContext(Dispatchers.IO) { DesktopMacMedia.windowMetrics() }
                     if (metrics != null) {
-                        DesktopMacCaptionMetrics.updateFromNative(metrics.titleBarHeight, metrics.leadingEdge)
+                        DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP)
+                        val anchored = withContext(Dispatchers.IO) { DesktopMacMedia.windowMetrics() }
+                        DesktopMacCaptionMetrics.updateFromNative(MAC_TITLE_BAR_HEIGHT_DP * 2f, metrics.leadingEdge)
                         DesktopTrackLog.log(
-                            "window: native traffic lights center=${metrics.centerFromTop} " +
-                                "band=${metrics.titleBarHeight} leading=${metrics.leadingEdge}",
+                            "window: native traffic lights measured center=${metrics.centerFromTop} " +
+                                "leading=${metrics.leadingEdge}; anchored to " +
+                                "center=${anchored?.centerFromTop ?: "n/a"} (target $MAC_TRAFFIC_LIGHT_CENTER_DP) " +
+                                "band=${MAC_TITLE_BAR_HEIGHT_DP * 2f}",
                         )
                         return@LaunchedEffect
                     }
                     delay(100)
                 }
+            }
+        }
+        LaunchedEffect(composeWindow, fullScreen) {
+            if (DesktopPlatform.isMac && !fullScreen) {
+                delay(300)
+                withContext(Dispatchers.IO) { DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP) }
             }
         }
         DisposableEffect(composeWindow) {
@@ -352,6 +366,7 @@ private fun desktopMain(
                         else -> composeWindow.placement
                     }
                     DesktopWindowMode.adopt(observed)
+                    if (!nativeFullscreen) DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP)
                 }
                 val componentListener = object : ComponentAdapter() {
                     override fun componentResized(e: ComponentEvent) { sync() }

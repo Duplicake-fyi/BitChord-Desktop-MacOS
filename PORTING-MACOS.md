@@ -33,11 +33,11 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
     properties (`apple.awt.fullWindowContent`, `apple.awt.transparentTitleBar`,
     `apple.awt.windowTitleVisible=false`) extend the app content under the title bar so
     there is no separate opaque macOS title-bar strip;
-  - the sidebar/header band reads the real AppKit traffic-light geometry once the window
-    exists (with 32 dp / 80 dp fallbacks on macOS 26+, 28 dp / 76 dp on macOS 13–15) so
-    the sidebar toggle aligns with the traffic lights; page headings drop another 12 dp
-    below the band so Home does not hug the window edge; the BitChord wordmark is omitted
-    in windowed mode and returns in fullscreen;
+  - the sidebar/header band reads the real AppKit traffic-light leading edge and anchors
+    the native traffic lights to a 22 dp vertical centre (44 dp band), so traffic lights,
+    sidebar toggle, page headings and player pills share one aligned row with enough
+    breathing room from the rounded window corner; the BitChord wordmark is omitted in
+    windowed mode and returns in fullscreen;
   - the expanded player's top controls use a compact 30 dp glass pill inside the same band
     (instead of a taller second bar), and fullscreen keeps its normal padded chrome;
   - **Liquid Glass is enabled by default** on macOS (Compose refractive glass for sidebar,
@@ -47,7 +47,8 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
   - closing the red window button hides the window and keeps playback running in the Dock;
     clicking the Dock icon reopens it, while Cmd+Q / Quit exits;
   - choosing Dark, Light or Red in Settings immediately updates the Dock/app-switcher icon
-    (`NSApplication.applicationIconImage`) as well as the tray/PiP icon;
+    (`NSApplication.applicationIconImage`) as well as the tray/PiP icon; icon exports use
+    the standard macOS 824/1024 grid margin so the Dock icon matches other apps' size;
   - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
     transform), and stored bounds larger than their monitor fall back to the centred
     1220×780 default so a window cannot reopen screen-sized;

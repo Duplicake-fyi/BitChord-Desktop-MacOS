@@ -153,6 +153,12 @@ internal object DesktopMacMedia {
             .onFailure { DesktopTrackLog.log("macOS app icon update failed: ${it.message}") }
     }
 
+    /** Moves the native traffic lights down so they sit at [centerFromTop] points from the window top. */
+    fun anchorTrafficLights(centerFromTop: Float) {
+        if (!DesktopPlatform.isMac || !available) return
+        runCatching { nativeAnchorTrafficLights(centerFromTop) }
+    }
+
     internal data class WindowMetrics(val titleBarHeight: Float, val leadingEdge: Float, val centerFromTop: Float)
 
     /** Reads the real AppKit traffic-light geometry for the main window, or null while unavailable. */
@@ -187,6 +193,7 @@ internal object DesktopMacMedia {
     private external fun nativeStop()
     private external fun nativeSetIcon(png: ByteArray)
     private external fun nativeTitleBarMetrics(): FloatArray?
+    private external fun nativeAnchorTrafficLights(centerFromTop: Float)
     private external fun nativeUpdate(
         title: String,
         artist: String,

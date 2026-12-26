@@ -278,3 +278,40 @@ JNIEXPORT jfloatArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_na
     (*env)->SetFloatArrayRegion(env, result, 0, 3, values);
     return result;
 }
+
+JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeAnchorTrafficLights(
+    JNIEnv *env,
+    jobject thiz,
+    jfloat centerFromTop
+) {
+    (void)env;
+    (void)thiz;
+    void (^apply)(void) = ^{
+        NSWindow *candidate = NSApp.mainWindow;
+        if (candidate == nil || !candidate.isVisible) candidate = NSApp.keyWindow;
+        if (candidate == nil || !candidate.isVisible) {
+            for (NSWindow *window in NSApp.windows) {
+                if (window.isVisible && (window.styleMask & NSWindowStyleMaskTitled)) {
+                    candidate = window;
+                    break;
+                }
+            }
+        }
+        if (candidate == nil) return;
+        NSArray<NSButton *> *buttons = @[
+            [candidate standardWindowButton:NSWindowCloseButton],
+            [candidate standardWindowButton:NSWindowMiniaturizeButton],
+            [candidate standardWindowButton:NSWindowZoomButton],
+        ];
+        CGFloat height = NSHeight(candidate.frame);
+        CGFloat targetMidY = height - (CGFloat)centerFromTop;
+        for (NSButton *button in buttons) {
+            if (button == nil || button.isHidden || button.superview == nil) continue;
+            NSRect windowRect = [button convertRect:button.bounds toView:nil];
+            windowRect.origin.y = targetMidY - NSHeight(windowRect) / 2.0;
+            NSRect superRect = [button.superview convertRect:windowRect fromView:nil];
+            [button setFrame:superRect];
+        }
+    };
+    if ([NSThread isMainThread]) apply(); else dispatch_sync(dispatch_get_main_queue(), apply);
+}

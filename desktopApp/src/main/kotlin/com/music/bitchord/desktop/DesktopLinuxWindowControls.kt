@@ -756,16 +756,14 @@ internal fun DesktopImmersivePageHeader(
 ) {
     val immersive = LocalDesktopLinuxImmersive.current
     val headerHeight = if (immersive.active) immersive.titleBarHeight else 48.dp
-    // Give macOS page headings breathing room below the traffic-light band instead of
-    // floating right under the window edge.
-    val macHeaderDrop = if (DesktopPlatform.isMac && immersive.active) 12.dp else 0.dp
+    // macOS page headings share the same band and vertical centre as the traffic lights
+    // and sidebar toggle (the native metrics/anchor step sets that centre to 22 dp).
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(headerHeight + macHeaderDrop)
+            .height(headerHeight)
             .padding(
                 start = DesktopPageGutter + immersive.contentLeadingInset,
-                top = macHeaderDrop,
                 end = DesktopPageGutter + immersive.pageTrailingInset,
             ),
         verticalAlignment = Alignment.CenterVertically,
