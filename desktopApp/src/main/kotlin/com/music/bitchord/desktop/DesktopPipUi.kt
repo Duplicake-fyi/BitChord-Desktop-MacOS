@@ -305,6 +305,7 @@ internal fun DesktopPipLauncher(
     iconSize: Dp = 18.dp,
     glass: Boolean = false,
     inPill: Boolean = false,
+    controlSize: Dp = 34.dp,
 ) {
     TooltipBox(TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text("Picture in picture") } }, state = rememberTooltipState(), focusable = false) {
@@ -313,7 +314,7 @@ internal fun DesktopPipLauncher(
             val hovered by interactionSource.collectIsHoveredAsState()
             Box(
                 Modifier
-                    .size(34.dp)
+                    .size(controlSize)
                     .clip(CircleShape)
                     .background(if (hovered) Color.White.copy(alpha = 0.12f) else Color.Transparent)
                     .hoverable(interactionSource, enabled = enabled)
@@ -337,7 +338,7 @@ internal fun DesktopPipLauncher(
             val hovered by interactionSource.collectIsHoveredAsState()
             Box(
                 Modifier
-                    .size(34.dp)
+                    .size(controlSize)
                     .playerGlassCircle(hovered = hovered)
                     .hoverable(interactionSource, enabled = enabled)
                     .clickable(

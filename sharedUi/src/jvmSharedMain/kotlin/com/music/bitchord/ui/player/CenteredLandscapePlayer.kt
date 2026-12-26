@@ -301,6 +301,10 @@ internal fun AppleMusicTopRightPill(
     modifier: Modifier = Modifier,
 ) {
     val pillShape = RoundedCornerShape(percent = 50)
+    val compactChrome = LocalPlayerSheetCompactChrome.current
+    val pillHeight = if (compactChrome) 30.dp else 40.dp
+    val buttonSize = if (compactChrome) 28.dp else 34.dp
+    val pillIconSize = if (compactChrome) 17.dp else 20.dp
     var lastNonZeroVolume by remember { mutableFloatStateOf(volumeLevel().takeIf { it > 0.01f } ?: 0.7f) }
     val currentVolume = volumeLevel().coerceIn(0f, 1f)
     LaunchedEffect(currentVolume) {
@@ -311,9 +315,9 @@ internal fun AppleMusicTopRightPill(
 
     Row(
         modifier = modifier
-            .height(40.dp)
+            .height(pillHeight)
             .then(PlayerPlatform.host.playerLiquidGlassModifier(pillShape))
-            .padding(horizontal = 3.dp)
+            .padding(horizontal = if (compactChrome) 2.dp else 3.dp)
             .testTag("centered-apple-top-right-pill"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -325,18 +329,19 @@ internal fun AppleMusicTopRightPill(
                 output.icon
             },
             contentDescription = stringResource(Res.string.audio_output),
-            iconSize = 20.dp,
+            iconSize = pillIconSize,
             active = audioOutputOpen,
             useActiveMask = false,
             onClick = { onOpenOutput(outputBounds) },
             modifier = Modifier.onGloballyPositioned { outputBounds = it.boundsInRoot() },
+            size = buttonSize,
         )
         if (volumeAvailable && onVolumeChange != null) {
             Box(
                 Modifier
                     .padding(horizontal = 2.dp)
                     .width(1.dp)
-                    .height(18.dp)
+                    .height(if (compactChrome) 14.dp else 18.dp)
                     .background(Color.White.copy(alpha = 0.24f)),
             )
             AppleGlassVolumeSlider(
@@ -354,7 +359,7 @@ internal fun AppleMusicTopRightPill(
             AppleGlassPillIconButton(
                 icon = if (muted) SfStyleIcons.VolumeOff else SfStyleIcons.VolumeUp,
                 contentDescription = "Volume",
-                iconSize = 20.dp,
+                iconSize = pillIconSize,
                 active = false,
                 onClick = {
                     if (muted) {
@@ -365,6 +370,7 @@ internal fun AppleMusicTopRightPill(
                     }
                     onVolumeChangeFinished()
                 },
+                size = buttonSize,
             )
         }
     }
@@ -425,12 +431,13 @@ private fun AppleGlassPillIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     useActiveMask: Boolean = true,
+    size: Dp = 34.dp,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
     Box(
         modifier = modifier
-            .size(34.dp)
+            .size(size)
             .clip(CircleShape)
             .then(
                 if (active && useActiveMask) {

@@ -25,6 +25,9 @@ val LocalPlayerSheetTopEndInset = compositionLocalOf { 0.dp }
 /** Title bar height on desktop immersive mode so top-right player pills align with top-left buttons; 0.dp uses default 14.dp top padding. */
 val LocalPlayerSheetTopBarHeight = compositionLocalOf { 0.dp }
 
+/** Compact desktop top chrome (macOS integrated titlebar): shrink the glass top pills to the title-bar band. */
+val LocalPlayerSheetCompactChrome = compositionLocalOf { false }
+
 /** Optional callback so a full-bleed video layout can sync auto-hiding with the desktop sheet's top controls. */
 val LocalPlayerSheetChromeVisibility = compositionLocalOf<((Boolean) -> Unit)?> { null }
 

@@ -59,6 +59,7 @@ import com.music.bitchord.desktop.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.desktop.backdrop.isRuntimeShaderSupported
 import com.music.bitchord.ui.player.LocalCenteredLyrics
 import com.music.bitchord.ui.player.LocalPlayerSheetChromeVisibility
+import com.music.bitchord.ui.player.LocalPlayerSheetCompactChrome
 import com.music.bitchord.ui.player.LocalPlayerSheetTopBarHeight
 import com.music.bitchord.ui.player.LocalPlayerSheetTopEndInset
 import com.music.bitchord.ui.player.playerGlassCircle
@@ -173,15 +174,14 @@ internal fun DesktopPlayerSheet(
         } else {
             endPad + (if (onOpenPip != null) 34.dp + 8.dp else 0.dp) + 34.dp + 8.dp
         }
-        // On macOS the 40dp player pills need a slightly taller top band than the traffic
-        // lights' 32dp row; centring them inside the same top area keeps them clear of the
-        // window edge instead of half-clipped above it.
-        val playerTopBarHeight = when {
-            !linuxImmersive.active -> 0.dp
-            DesktopPlatform.isMac -> maxOf(linuxImmersive.titleBarHeight, 44.dp)
-            else -> linuxImmersive.titleBarHeight
-        }
+        // On macOS the player chrome is compacted to the same title-bar band as the native
+        // traffic lights instead of adding a taller second top bar.
+        val compactMacChrome = DesktopPlatform.isMac && linuxImmersive.active
+        val playerTopBarHeight = if (linuxImmersive.active) linuxImmersive.titleBarHeight else 0.dp
         val topBarHeight = playerTopBarHeight
+        val sheetControlSize = if (compactMacChrome) 30.dp else 40.dp
+        val sheetPillButtonSize = if (compactMacChrome) 28.dp else 34.dp
+        val sheetIconSize = if (compactMacChrome) 16.dp else 19.dp
         val chromeAlpha by animateFloatAsState(
             targetValue = if (chromeVisible) 1f else 0f,
             animationSpec = tween(if (chromeVisible) 180 else 280),
@@ -204,6 +204,7 @@ internal fun DesktopPlayerSheet(
                     LocalCenteredLyrics provides true,
                     LocalPlayerSheetTopEndInset provides topEndChromeInset,
                     LocalPlayerSheetTopBarHeight provides topBarHeight,
+                    LocalPlayerSheetCompactChrome provides compactMacChrome,
                     LocalPlayerSheetChromeVisibility provides { show -> chromeVisible = show },
                 ) { content(windowWidth, windowHeight) }
             }
@@ -312,7 +313,7 @@ internal fun DesktopPlayerSheet(
                         val dismissHovered by dismissInteraction.collectIsHoveredAsState()
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .size(sheetControlSize)
                                 .desktopApplePlayerLiquidGlass(CircleShape)
                                 .registerTitleBarInteractive("player_sheet_dismiss"),
                             contentAlignment = Alignment.Center,
@@ -334,7 +335,7 @@ internal fun DesktopPlayerSheet(
                                     DesktopIcons.Window.ExpandMore,
                                     "Minimize player",
                                     tint = Color.White.copy(alpha = if (dismissHovered) 0.98f else 0.92f),
-                                    modifier = Modifier.size(19.dp),
+                                    modifier = Modifier.size(sheetIconSize),
                                 )
                             }
                         }
@@ -343,9 +344,9 @@ internal fun DesktopPlayerSheet(
                         if (onOpenPip != null) {
                             Row(
                                 Modifier
-                                    .height(40.dp)
+                                    .height(sheetControlSize)
                                     .desktopApplePlayerLiquidGlass(pillShape)
-                                    .padding(horizontal = 3.dp)
+                                    .padding(horizontal = if (compactMacChrome) 2.dp else 3.dp)
                                     .registerTitleBarInteractive("player_sheet_actions"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -353,12 +354,13 @@ internal fun DesktopPlayerSheet(
                                 DesktopPipLauncher(
                                     onOpenPip,
                                     tint = Color.White,
-                                    iconSize = 19.dp,
+                                    iconSize = sheetIconSize,
                                     inPill = true,
+                                    controlSize = sheetPillButtonSize,
                                 )
                                 Box(
                                     Modifier
-                                        .size(34.dp)
+                                        .size(sheetPillButtonSize)
                                         .clip(CircleShape)
                                         .background(if (fsHovered) Color.White.copy(alpha = 0.12f) else Color.Transparent)
                                         .hoverable(fsInteraction)
@@ -373,14 +375,14 @@ internal fun DesktopPlayerSheet(
                                         if (fullscreen) DesktopIcons.Window.ExitFullscreen else DesktopIcons.Window.Fullscreen,
                                         "Toggle fullscreen",
                                         tint = Color.White.copy(alpha = if (fsHovered) 0.98f else 0.92f),
-                                        modifier = Modifier.size(19.dp),
+                                        modifier = Modifier.size(sheetIconSize),
                                     )
                                 }
                             }
                         } else {
                             Box(
                                 Modifier
-                                    .size(40.dp)
+                                    .size(sheetControlSize)
                                     .desktopApplePlayerLiquidGlass(CircleShape)
                                     .registerTitleBarInteractive("player_sheet_actions"),
                                 contentAlignment = Alignment.Center,
@@ -402,7 +404,7 @@ internal fun DesktopPlayerSheet(
                                         if (fullscreen) DesktopIcons.Window.ExitFullscreen else DesktopIcons.Window.Fullscreen,
                                         "Toggle fullscreen",
                                         tint = Color.White.copy(alpha = if (fsHovered) 0.98f else 0.92f),
-                                        modifier = Modifier.size(19.dp),
+                                        modifier = Modifier.size(sheetIconSize),
                                     )
                                 }
                             }

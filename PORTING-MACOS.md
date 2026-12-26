@@ -33,9 +33,12 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
     properties (`apple.awt.fullWindowContent`, `apple.awt.transparentTitleBar`,
     `apple.awt.windowTitleVisible=false`) extend the app content under the title bar so
     there is no separate opaque macOS title-bar strip;
-  - the sidebar/header band reserves a 32 dp title-bar band and a 78 dp leading inset so
-    the sidebar collapse toggle aligns with the traffic lights; the BitChord wordmark is
-    omitted in windowed mode (it returns in fullscreen where native controls are hidden);
+  - the sidebar/header band reserves a 32 dp title-bar band and an 80 dp leading inset on
+    macOS 26+ (28 dp / 76 dp on macOS 13–15) so the sidebar collapse toggle and page
+    headers align with the traffic lights; the BitChord wordmark is omitted in windowed
+    mode (it returns in fullscreen where native controls are hidden);
+  - the expanded player's top controls use a compact 30 dp glass pill inside the same band
+    (instead of a taller second bar), and fullscreen keeps its normal padded chrome;
   - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
     transform), and stored bounds larger than their monitor fall back to the centred
     1220×780 default so a window cannot reopen screen-sized;
@@ -127,6 +130,22 @@ The DMG is written under `desktopApp/build/compose/binaries/main/dmg/`.
 The CI workflow `.github/workflows/macos.yml` runs on `macos-15`, runs the shared,
 runtime and selected desktop tests, packages the DMG, ad-hoc signs the app, rebuilds
 the DMG and uploads the artifact `BitChord-macOS-arm64`.
+
+## Liquid Glass research notes (not enabled yet)
+
+macOS 26+ (Tahoe) only enables the new window appearance and large Liquid Glass traffic
+lights for apps whose launcher Mach-O is linked against the macOS 26 SDK
+(`LC_BUILD_VERSION` SDK >= 26.0). The JDK 21 jpackage launcher is built against an older
+SDK, so the app currently gets macOS compatibility chrome. Options researched:
+
+- Patch the packaged launcher's `LC_BUILD_VERSION` to SDK 26.0 with `vtool` and re-sign
+  (the approach used by Nucleus 3); this can opt in without upgrading the JDK but changes
+  traffic-light size/insets and should be tested against the layout.
+- Use Nucleus 3 `nucleusApplication`/`DecoratedWindow` (Tao backend, no AWT) or the
+  `compose-window-chrome` library for native Windows/macOS chrome and macOS 26 materials.
+- Use JavaFX 27 `StageStyle.EXTENDED` + `HeaderBar` (requires migrating the window layer).
+- VAqua 14 gives Swing limited Liquid Glass support, but requires a JDK built with
+  Xcode 26 or a custom jpackage launcher.
 
 ## Notarizing the DMG with Apple
 

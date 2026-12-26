@@ -785,8 +785,8 @@ internal fun DesktopImmersivePageHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.headlineLarge.copy(
-                fontSize = 24.sp,
-                lineHeight = 30.sp,
+                fontSize = if (DesktopPlatform.isMac) 22.sp else 24.sp,
+                lineHeight = if (DesktopPlatform.isMac) 28.sp else 30.sp,
                 fontWeight = FontWeight.Bold,
             ),
             color = MaterialTheme.colorScheme.onBackground,
