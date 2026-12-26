@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -756,8 +757,8 @@ internal fun DesktopImmersivePageHeader(
 ) {
     val immersive = LocalDesktopLinuxImmersive.current
     val headerHeight = if (immersive.active) immersive.titleBarHeight else 48.dp
-    // macOS page headings share the same band and vertical centre as the traffic lights
-    // and sidebar toggle (the native metrics/anchor step sets that centre to 22 dp).
+    // macOS page headings share the same band as the traffic lights and sidebar toggle
+    // (centre 22 dp); a small optical offset aligns the headline's cap height with the icon.
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -794,7 +795,10 @@ internal fun DesktopImmersivePageHeader(
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            modifier = Modifier
+                .weight(1f)
+                .then(if (DesktopPlatform.isMac && immersive.active) Modifier.offset(y = 4.dp) else Modifier)
+                .semantics { heading() },
         )
         Row(
             modifier = Modifier.registerTitleBarInteractive("header_actions"),
