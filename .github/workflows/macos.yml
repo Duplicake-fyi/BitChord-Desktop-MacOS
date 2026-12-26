@@ -18,7 +18,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 75
     env:
-      BITCHORD_VERSION: "1.8.3"
+      BITCHORD_VERSION: "1.8.4"
     steps:
       # This repository uses SHA-256 Git object format, so initialize the checkout the
       # same way instead of relying on actions/checkout's default SHA-1 git init.

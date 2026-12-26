@@ -65,6 +65,39 @@ class DesktopUpdateServiceTest {
             assertEquals("Offline",withTimeout(5000) { offline.state.first { it.phase==UpdatePhase.FAILED } }.error)
         } finally { scope.cancel(); dir.toFile().deleteRecursively() }
     }
+    @Test fun startupChecksFreshAndPopsTheInstallPromptEvenAfterAThrottledCheck() = runBlocking {
+        val dir = Files.createTempDirectory("updater-startup")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val persistence = DesktopPersistence()
+        val savedLast = persistence.string("updates_last_success")
+        val savedAuto = persistence.boolean("updates_auto", true)
+        val savedDismissed = persistence.string("updates_dismissed")
+        try {
+            persistence.saveBoolean("updates_auto", true)
+            persistence.saveString("updates_last_success", System.currentTimeMillis().toString())
+            persistence.saveString("updates_dismissed", "1.8.4")
+            val service = DesktopUpdateService(
+                UpdateInstallation(UpdateFormat.APPIMAGE),
+                discover = { _, _ -> release() },
+                scope = scope,
+                directory = dir,
+                persistence = persistence,
+            )
+            assertFalse(service.dialog.value)
+            service.startup()
+            withTimeout(5000) { service.state.first { it.phase == UpdatePhase.AVAILABLE } }
+            assertTrue(service.dialog.value, "Startup must pop the update prompt for a newer release")
+            service.later()
+            assertFalse(service.dialog.value)
+        } finally {
+            scope.cancel()
+            persistence.saveString("updates_last_success", savedLast)
+            persistence.saveBoolean("updates_auto", savedAuto)
+            persistence.saveString("updates_dismissed", savedDismissed)
+            dir.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun downloadStateBecomesReadyAndPortableNeverExtractsOrInstalls() = runBlocking {
         val dir=Files.createTempDirectory("updater-state")
         val scope=CoroutineScope(SupervisorJob()+Dispatchers.Default)

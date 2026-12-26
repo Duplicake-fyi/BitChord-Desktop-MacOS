@@ -80,9 +80,10 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
   - the dialog then offers **Open downloaded DMG** so Finder mounts the verified image
     and the listener drags BitChord to Applications; BitChord does not replace its own
     running `.app` bundle or silently relaunch itself;
-  - automatic checks run at startup (throttled to every 6 hours), and Settings →
-    About/Updates exposes manual checks, logs and the release page. The repository must
-    be public for unauthenticated GitHub API/release access to work.
+  - a fresh check runs at startup and pops up the update prompt whenever a newer
+    release exists (Later dismisses it for the current session only); Settings →
+    About/Updates exposes manual checks, downloads, logs and the release page. The
+    repository must be public for unauthenticated GitHub API/release access to work.
 
 ## Disabled / stubbed on macOS
 

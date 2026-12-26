@@ -36,7 +36,6 @@ internal class DesktopUpdateService(
     private var job: Job? = null
     private var generation = 0L
     private val preferenceWrites = Mutex()
-    @Volatile private var dismissedVersion = persistence.string("updates_dismissed")
     private val busy get() = state.value.phase in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.INSTALLING)
 
     private fun persist(write: () -> Unit) { scope.launch(Dispatchers.IO) { preferenceWrites.withLock { write() } } }
@@ -59,7 +58,7 @@ internal class DesktopUpdateService(
             runCatching { DesktopUpdateDiagnostics.compactCompletedWindowsOperations() }
                 .onFailure { DesktopTrackLog.log("updater: startup payload cleanup deferred: ${it.javaClass.simpleName}") }
         }
-        if (autoCheck.value) check(force = false)
+        if (autoCheck.value) check(ignoreThrottle = true, notify = true)
     }
 
     /** Serialize filesystem work across cancellation, and fence all publications by operation. */
@@ -88,9 +87,15 @@ internal class DesktopUpdateService(
         if (request == generation) state.value = value
     }
 
-    @Synchronized fun check(force: Boolean = true) {
+    @Synchronized fun check(
+        force: Boolean = true,
+        ignoreThrottle: Boolean = false,
+        notify: Boolean = force,
+    ) {
         if (busy) return
-        if (!force && System.currentTimeMillis() - lastCheck.value < 6 * 60 * 60 * 1000) return
+        if (!force && !ignoreThrottle &&
+            System.currentTimeMillis() - lastCheck.value < 6 * 60 * 60 * 1000
+        ) return
         val requestedChannel = channel.value
         begin(DesktopUpdateState(UpdatePhase.CHECKING)) { request ->
             cleanCache()
@@ -105,7 +110,9 @@ internal class DesktopUpdateService(
                         release.asset == null -> UpdatePhase.UNSUPPORTED
                         else -> UpdatePhase.AVAILABLE
                     }, release))
-                    if (release != null && !force && dismissedVersion != release.version) dialog.value = true
+                    // A newer release is always worth prompting about at startup; "Later"
+                    // dismisses this session only and does not suppress the next launch.
+                    if (release != null && notify) dialog.value = true
                 }
             }
         }
@@ -141,10 +148,7 @@ internal class DesktopUpdateService(
         state.value = state.value.copy(phase = UpdatePhase.CANCELLED)
     }
 
-    fun later() {
-        state.value.release?.let { dismissedVersion = it.version; persist { persistence.saveString("updates_dismissed", dismissedVersion) } }
-        dialog.value = false
-    }
+    fun later() { dialog.value = false }
 
     fun showDownload() { state.value.file?.parent?.let(::showDirectory) }
 
