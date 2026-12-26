@@ -7401,7 +7401,7 @@ private fun DesktopSidebar(
             Modifier.desktopLiquidGlass(
                 shape = RectangleShape,
                 area = DesktopBlurArea.APP_CHROME,
-                blurRadiusDp = 90f,
+                blurRadiusDp = 48f,
                 surfaceOpacity = if (DesktopTheme.isDark) 0.44f else 0.64f,
                 saturation = 1.12f,
                 contrast = 0.86f,
@@ -12288,7 +12288,7 @@ internal fun Modifier.desktopDialogGlass(
             .desktopLiquidGlass(
                 shape = shape,
                 area = area,
-                blurRadiusDp = 16f,
+                blurRadiusDp = 12f,
                 surfaceOpacity = if (isDark) 0.44f else 0.64f,
                 lensMaxDp = 24f,
                 fallbackColor = DesktopBarGlass,

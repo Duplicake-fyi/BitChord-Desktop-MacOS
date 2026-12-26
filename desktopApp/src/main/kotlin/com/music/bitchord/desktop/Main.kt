@@ -44,6 +44,7 @@ import java.awt.event.WindowStateListener
 import kotlin.math.roundToInt
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
@@ -147,6 +148,14 @@ private fun desktopMain(
     // bring it back from — see [DesktopWindowVisibility].
     val visible by DesktopWindowVisibility.visible.collectAsState()
     val raiseRequest by DesktopWindowVisibility.raiseRequest.collectAsState()
+    fun applySelectedDockIcon() {
+        if (!DesktopPlatform.isMac) return
+        val selected = DesktopAppIconSettings.selected.value
+        DesktopApplicationResources.owner.scope.launch(Dispatchers.IO) {
+            runCatching { Res.readBytes(selected.pngPath) }
+                .onSuccess(DesktopMacMedia::setApplicationIcon)
+        }
+    }
     // Hoisted so the player can fill the screen and system caption actions stay synchronized.
     val placement by DesktopWindowMode.placement.collectAsState()
     val fullScreen by DesktopWindowMode.fullScreen.collectAsState()
@@ -155,10 +164,23 @@ private fun desktopMain(
             onDispose {}
         } else {
             val desktop = runCatching { java.awt.Desktop.getDesktop() }.getOrNull()
-            val supported = desktop?.isSupported(java.awt.Desktop.Action.APP_EVENT_REOPENED) == true
-            val listener = java.awt.desktop.AppReopenedListener { DesktopWindowVisibility.raise() }
-            if (supported) runCatching { desktop?.addAppEventListener(listener) }
-            onDispose { if (supported) runCatching { desktop?.removeAppEventListener(listener) } }
+            val reopenSupported = desktop?.isSupported(java.awt.Desktop.Action.APP_EVENT_REOPENED) == true
+            val foregroundSupported = desktop?.isSupported(java.awt.Desktop.Action.APP_EVENT_FOREGROUND) == true
+            val reopen = java.awt.desktop.AppReopenedListener {
+                DesktopWindowVisibility.raise()
+                applySelectedDockIcon()
+            }
+            val foreground = object : java.awt.desktop.AppForegroundListener {
+                override fun appRaisedToForeground(event: java.awt.desktop.AppForegroundEvent) =
+                    applySelectedDockIcon()
+                override fun appMovedToBackground(event: java.awt.desktop.AppForegroundEvent) = Unit
+            }
+            if (reopenSupported) runCatching { desktop?.addAppEventListener(reopen) }
+            if (foregroundSupported) runCatching { desktop?.addAppEventListener(foreground) }
+            onDispose {
+                if (reopenSupported) runCatching { desktop?.removeAppEventListener(reopen) }
+                if (foregroundSupported) runCatching { desktop?.removeAppEventListener(foreground) }
+            }
         }
     }
     // Where and how large the window was left last time, recovered onto a monitor that exists
@@ -176,11 +198,14 @@ private fun desktopMain(
     )
     val pipHost = remember { DesktopPipHost() }
     val appIcon by DesktopAppIconSettings.selected.collectAsState()
-    LaunchedEffect(appIcon) {
+    LaunchedEffect(appIcon, visible) {
         if (DesktopPlatform.isMac) {
-            withContext(Dispatchers.IO) {
-                runCatching { Res.readBytes(appIcon.pngPath) }
-                    .onSuccess(DesktopMacMedia::setApplicationIcon)
+            applySelectedDockIcon()
+            // AppKit refreshes the Dock tile after a hide; re-assert our icon once
+            // the tile settles so it does not fall back to the bundle's black icon.
+            if (!visible) {
+                delay(350)
+                applySelectedDockIcon()
             }
         }
     }

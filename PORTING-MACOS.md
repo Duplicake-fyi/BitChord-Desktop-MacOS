@@ -49,6 +49,12 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
   - choosing Dark, Light or Red in Settings immediately updates the Dock/app-switcher icon
     (`NSApplication.applicationIconImage`) as well as the tray/PiP icon; icon exports use
     the standard macOS 824/1024 grid margin so the Dock icon matches other apps' size;
+    the selected Dock icon is re-applied after hiding and on foreground/reopen so AppKit
+    does not fall back to the bundle's default icon;
+  - clicking the expanded player's cover art toggles the lyrics panel (or returns from
+    lyrics/queue to the main player);
+  - Liquid Glass backdrop shaders render at 25% resolution with a lighter sidebar blur so
+    scrolling and player transitions stay responsive on Apple Silicon;
   - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
     transform), and stored bounds larger than their monitor fall back to the centred
     1220×780 default so a window cannot reopen screen-sized;

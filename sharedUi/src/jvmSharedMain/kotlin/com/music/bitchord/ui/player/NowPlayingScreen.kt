@@ -2202,12 +2202,16 @@ fun NowPlayingScreen(
                             // With a panel up the sleeve is the way back to
                             // the player, as the portrait thumbnail is.
                             .plainClickable(
-                                enabled = panelOpen,
+                                enabled = !classicDesktopVideo && !dockMoving && !docking(),
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                             ) {
-                                queueOpen = false
-                                closeLyrics()
+                                if (panelOpen) {
+                                    queueOpen = false
+                                    closeLyrics()
+                                } else {
+                                    toggleLyrics()
+                                }
                             },
                     ) {
                         // The stats belong to the player, not to the sleeve, so

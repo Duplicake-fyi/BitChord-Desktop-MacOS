@@ -33,7 +33,7 @@ internal val LocalDesktopBackdrop = staticCompositionLocalOf<LayerBackdrop?> { n
 private const val LIQUID_VIBRANCY = 1f
 private const val LIQUID_LENS_HEIGHT = 0.5f
 private const val LIQUID_LENS_AMOUNT = 0.5f
-private const val LIQUID_RESOLUTION_SCALE = 0.33f
+private const val LIQUID_RESOLUTION_SCALE = 0.25f
 // A 140dp ambient edge-bleed glow is visually identical at 1/8 scale while cutting pixel
 // count ~7x and blur kernel ~2.6x on Windows D3D12/DirectComposition.
 private const val SIDEBAR_GLOW_RESOLUTION_SCALE = 0.125f
