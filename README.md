@@ -9,20 +9,20 @@
 <br>
 
 <h1><img width="577" height="41"
-     alt="BitChord Desktop Revived - YouTube Music Desktop App for Windows and Linux"
+     alt="BitChord Desktop Revived - YouTube Music Desktop App for macOS (Apple Silicon)"
      src="https://github.com/user-attachments/assets/dc498e1b-f9c7-4d0d-a173-a4669c193e9c" /></h1>
 
 
 **A desktop Youtube Music Client, with aesthetics inspired by Apple Music.**
 
-**BitChord Desktop Revived** is a modern YouTube Music desktop app for Windows and Linux, evolving the BitChord desktop experience with active development and community-driven features. It brings together a sleek Liquid Glass interface, high-fidelity audio playback, and native desktop-first controls.
+**BitChord Desktop Revived** is a modern YouTube Music desktop app. This repository is the unofficial **macOS (Apple Silicon) port** of [BitChord Desktop Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived), maintained by [Duplicake-fyi](https://github.com/Duplicake-fyi) at https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS. It brings the Liquid Glass interface, YouTube Music streaming, lyrics, queue, and offline features to macOS 13+ on arm64. The Windows and Linux desktop targets are not maintained in this port.
 
 
 <br/>
 
-[![Latest release](https://img.shields.io/github/v/release/Bntagaaa/BitChord-Desktop-Revived?style=for-the-badge&labelColor=0d1117)](https://github.com/Bntagaaa/BitChord-Desktop-Revived/releases)
+[![Latest release](https://img.shields.io/github/v/release/Duplicake-fyi/BitChord-Desktop-MacOS?style=for-the-badge&labelColor=0d1117)](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases)
 [![License](https://img.shields.io/github/license/Bntagaaa/BitChord-Desktop-Revived?style=for-the-badge&labelColor=0d1117)](LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/Bntagaaa/BitChord-Desktop-Revived/total?style=for-the-badge&labelColor=0d1117)](https://github.com/Bntagaaa/BitChord-Desktop-Revived/releases)
+[![Downloads](https://img.shields.io/github/downloads/Duplicake-fyi/BitChord-Desktop-MacOS/total?style=for-the-badge&labelColor=0d1117)](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases)
 [![Join Our Discord Server](https://img.shields.io/badge/JOIN%20OUR-DISCORD%20SERVER-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/YqCYWg4aMx)
 
 
@@ -33,6 +33,9 @@
 
 > [!IMPORTANT]
 > BitChord Desktop Revived is an unofficial fork of the original BitChord desktop app. I maintain and release Revived independently. I don’t collaborate with the teams behind other BitChord forks and am not affiliated with them. The credits in this README acknowledge specific code or ideas used in Revived. You can find builds I publish for Revived on the GitHub Releases page.
+
+> [!NOTE]
+> **macOS port and AI disclaimer:** This macOS port is an independent follow-up to BitChord Desktop Revived, developed by [Duplicake-fyi](https://github.com/Duplicake-fyi) at https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS. The entire port was created by AI (DeepSeek) with no human coding work: the original source code was provided as input, and AI carried out the macOS port. It is not known whether the original BitChord Desktop Revived project used AI. If you do not want to use an AI-created app, that is completely fine—please just do not use the app. See [PORTING-MACOS.md](PORTING-MACOS.md) for macOS changes, disabled features, and known limitations.
 
 > For Android version Download it Here [BitChord Android Connect](https://github.com/Bntagaaa/BitChord-Android-Connect/releases).
 
@@ -101,10 +104,13 @@
 </div>
 
 <div align="center">
-<h2 id="downloads">Download BitChord Desktop Revived</h2>
+<h2 id="downloads">Download BitChord Desktop for macOS</h2>
 
-<a href="https://github.com/Bntagaaa/BitChord-Desktop-Revived/releases" target="_blank" rel="noopener noreferrer"><img src="https://github.com/Bntagaaa/BitChord-Desktop-Revived/blob/1.9.1/yeyyeyyyyeyey-Artboard-1.svg" alt="Download BitChord Desktop Revived for Windows and Linux" height="55"/></a>
-<a href="https://github.com/Bntagaaa/BitChord-Desktop-Revived/releases" target="_blank" rel="noopener noreferrer"><img src="https://github.com/Bntagaaa/BitChord-Desktop-Revived/blob/main/yeyyeyyyyeyey-Artboard-1-copy.svg" alt="Download BitChord Desktop Revived for Windows and Linux" height="55"/></a>
+[**Download BitChord Desktop for macOS arm64**](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases)
+
+The macOS build is ad-hoc signed and not notarized. Requires macOS 13+ on Apple Silicon. On first launch, right-click the app and choose **Open** if Gatekeeper blocks it, or run `xattr -dr com.apple.quarantine /Applications/BitChord.app`.
+
+Looking for Windows or Linux? Those builds are published by the upstream [BitChord Desktop Revived releases](https://github.com/Bntagaaa/BitChord-Desktop-Revived/releases).
 
 **Note:** For the Android APK, download it from [BitChord Android Connect](https://github.com/Bntagaaa/BitChord-Android-Connect/releases).
 
@@ -118,19 +124,14 @@
 
 </div>
 
-**Requirements:** Java 21 and Git.
-
-Windows (PowerShell):
-
-```powershell
-.\gradlew.bat :desktopApp:run
-```
-
-Linux:
+**Requirements:** macOS 13+ on Apple Silicon, Java 21 (Temurin recommended), CMake, Ninja, and Git.
 
 ```bash
-./gradlew :desktopApp:run
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+./gradlew :desktopApp:run "-Pbitchord.version=1.8.0"
 ```
+
+Package a DMG with `./gradlew :desktopApp:packageDmg "-Pbitchord.version=1.8.0"`. See [PORTING-MACOS.md](PORTING-MACOS.md) for full local build and signing steps.
 
 </div>
 <div align="center">
