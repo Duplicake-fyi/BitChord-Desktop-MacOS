@@ -93,7 +93,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ```
 
 The DMG is written under `desktopApp/build/compose/binaries/main/dmg/`.
-The CI workflow `.github/workflows/macos.yml` runs on `macos-14`, runs the shared,
+The CI workflow `.github/workflows/macos.yml` runs on `macos-15`, runs the shared,
 runtime and selected desktop tests, packages the DMG, ad-hoc signs the app, rebuilds
 the DMG and uploads the artifact `BitChord-macOS-arm64`.
 
