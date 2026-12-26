@@ -17,23 +17,24 @@ class DesktopWindowsAndBlurAdjustmentsTest {
     }
 
     @Test
-    fun `migration from 1_10_4 keeps liquid glass off by default regardless of blur setting`() {
+    fun `migration keeps liquid glass off on other desktops and on by default on macOS`() {
         val nodeA = Preferences.userRoot().node("bitchord-test-migrate-a-${System.nanoTime()}")
         val nodeB = Preferences.userRoot().node("bitchord-test-migrate-b-${System.nanoTime()}")
         try {
+            val expectedDefault = DesktopPlatform.isMac
             val prefsA = DesktopPersistence(nodeA)
             prefsA.saveBoolean(DesktopAppearanceSettings.KEY_REDUCE_DYNAMIC_BLUR, false)
-            assertFalse(resolveInitialLiquidGlass(prefsA))
-            assertFalse(prefsA.boolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS, true))
+            assertEquals(expectedDefault, resolveInitialLiquidGlass(prefsA))
+            assertEquals(expectedDefault, prefsA.boolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS, !expectedDefault))
 
-            // Subsequent user toggle on is preserved after migration.
-            prefsA.saveBoolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS, true)
-            assertTrue(resolveInitialLiquidGlass(prefsA))
+            // An explicit user choice after migration is preserved.
+            prefsA.saveBoolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS, !expectedDefault)
+            assertEquals(!expectedDefault, resolveInitialLiquidGlass(prefsA))
 
             val prefsB = DesktopPersistence(nodeB)
             prefsB.saveBoolean(DesktopAppearanceSettings.KEY_REDUCE_DYNAMIC_BLUR, true)
-            assertFalse(resolveInitialLiquidGlass(prefsB))
-            assertFalse(prefsB.boolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS, true))
+            assertEquals(expectedDefault, resolveInitialLiquidGlass(prefsB))
+            assertEquals(expectedDefault, prefsB.boolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS, !expectedDefault))
         } finally {
             nodeA.removeNode()
             nodeB.removeNode()

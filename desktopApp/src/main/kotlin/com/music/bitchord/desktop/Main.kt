@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.swing.Swing
+import bitchord.desktopapp.generated.resources.Res
 import org.jetbrains.compose.resources.painterResource
 
 fun main() {
@@ -145,6 +146,17 @@ private fun desktopMain(
     // Hoisted so the player can fill the screen and system caption actions stay synchronized.
     val placement by DesktopWindowMode.placement.collectAsState()
     val fullScreen by DesktopWindowMode.fullScreen.collectAsState()
+    DisposableEffect(Unit) {
+        if (!DesktopPlatform.isMac) {
+            onDispose {}
+        } else {
+            val desktop = runCatching { java.awt.Desktop.getDesktop() }.getOrNull()
+            val supported = desktop?.isSupported(java.awt.Desktop.Action.APP_EVENT_REOPENED) == true
+            val listener = java.awt.desktop.AppReopenedListener { DesktopWindowVisibility.raise() }
+            if (supported) runCatching { desktop?.addAppEventListener(listener) }
+            onDispose { if (supported) runCatching { desktop?.removeAppEventListener(listener) } }
+        }
+    }
     // Where and how large the window was left last time, recovered onto a monitor that exists
     // now — see [DesktopMainWindowGeometry.restore].
     val openingBounds = remember {
@@ -160,6 +172,14 @@ private fun desktopMain(
     )
     val pipHost = remember { DesktopPipHost() }
     val appIcon by DesktopAppIconSettings.selected.collectAsState()
+    LaunchedEffect(appIcon) {
+        if (DesktopPlatform.isMac) {
+            withContext(Dispatchers.IO) {
+                runCatching { Res.readBytes(appIcon.pngPath) }
+                    .onSuccess(DesktopMacMedia::setApplicationIcon)
+            }
+        }
+    }
     var mainWindow by remember { mutableStateOf<ComposeWindow?>(null) }
     val closeWindow: () -> Unit = remember {
         {
@@ -199,6 +219,22 @@ private fun desktopMain(
         DisposableEffect(composeWindow) {
             mainWindow = composeWindow
             onDispose { mainWindow = null }
+        }
+        LaunchedEffect(composeWindow) {
+            if (DesktopPlatform.isMac) {
+                repeat(30) {
+                    val metrics = withContext(Dispatchers.IO) { DesktopMacMedia.windowMetrics() }
+                    if (metrics != null) {
+                        DesktopMacCaptionMetrics.updateFromNative(metrics.titleBarHeight, metrics.leadingEdge)
+                        DesktopTrackLog.log(
+                            "window: native traffic lights center=${metrics.centerFromTop} " +
+                                "band=${metrics.titleBarHeight} leading=${metrics.leadingEdge}",
+                        )
+                        return@LaunchedEffect
+                    }
+                    delay(100)
+                }
+            }
         }
         DisposableEffect(composeWindow) {
             DesktopStartupDiagnostics.once(DesktopStartupDiagnostics.Milestone.WINDOW_CREATED)

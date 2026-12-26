@@ -13,10 +13,11 @@ import org.jetbrains.compose.resources.DrawableResource
 internal enum class DesktopAppIcon(
     val resource: DrawableResource,
     val svgPath: String,
+    val pngPath: String,
 ) {
-    DARK(Res.drawable.app_icon, "drawable/app_icon_dark.svg"),
-    LIGHT(Res.drawable.app_icon_light, "drawable/app_icon_light_source.svg"),
-    RED(Res.drawable.app_icon_red, "drawable/app_icon_red_source.svg"),
+    DARK(Res.drawable.app_icon, "drawable/app_icon_dark.svg", "drawable/app_icon.png"),
+    LIGHT(Res.drawable.app_icon_light, "drawable/app_icon_light_source.svg", "drawable/app_icon_light.png"),
+    RED(Res.drawable.app_icon_red, "drawable/app_icon_red_source.svg", "drawable/app_icon_red.png"),
 }
 
 internal object DesktopAppIconSettings {

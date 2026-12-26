@@ -146,6 +146,23 @@ internal object DesktopMacMedia {
         }
     }.getOrDefault(ByteArray(0))
 
+    /** Replaces the Dock / app-switcher icon with the selected app icon PNG. */
+    fun setApplicationIcon(png: ByteArray) {
+        if (!DesktopPlatform.isMac || png.isEmpty() || !available) return
+        runCatching { nativeSetIcon(png) }
+            .onFailure { DesktopTrackLog.log("macOS app icon update failed: ${it.message}") }
+    }
+
+    internal data class WindowMetrics(val titleBarHeight: Float, val leadingEdge: Float, val centerFromTop: Float)
+
+    /** Reads the real AppKit traffic-light geometry for the main window, or null while unavailable. */
+    fun windowMetrics(): WindowMetrics? {
+        if (!DesktopPlatform.isMac || !available) return null
+        val values = runCatching { nativeTitleBarMetrics() }.getOrNull() ?: return null
+        if (values.size < 3) return null
+        return WindowMetrics(values[0], values[1], values[2])
+    }
+
     /** Called from the native side when a media key or Control Center button is used. */
     @JvmStatic
     fun onButton(button: Int) {
@@ -168,6 +185,8 @@ internal object DesktopMacMedia {
 
     private external fun nativeStart(): Boolean
     private external fun nativeStop()
+    private external fun nativeSetIcon(png: ByteArray)
+    private external fun nativeTitleBarMetrics(): FloatArray?
     private external fun nativeUpdate(
         title: String,
         artist: String,

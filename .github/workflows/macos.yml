@@ -18,7 +18,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 75
     env:
-      BITCHORD_VERSION: "1.8.4"
+      BITCHORD_VERSION: "1.8.5"
     steps:
       # This repository uses SHA-256 Git object format, so initialize the checkout the
       # same way instead of relying on actions/checkout's default SHA-1 git init.
@@ -102,6 +102,11 @@ jobs:
           cp -R "$APP" "$WORK/stage/BitChord.app"
           hdiutil detach "$WORK/mount" -force
           trap - EXIT
+          # Link the launcher metadata against macOS SDK 26 so macOS 26+ enables Liquid Glass.
+          vtool -set-build-version macos 13.0 26.0 -replace \
+            -output "$WORK/launcher-sdk26" "$WORK/stage/BitChord.app/Contents/MacOS/BitChord"
+          mv "$WORK/launcher-sdk26" "$WORK/stage/BitChord.app/Contents/MacOS/BitChord"
+          chmod +x "$WORK/stage/BitChord.app/Contents/MacOS/BitChord"
           codesign --force --deep --sign - --timestamp=none "$WORK/stage/BitChord.app"
           codesign --verify --deep --strict --verbose=2 "$WORK/stage/BitChord.app"
           ln -s /Applications "$WORK/stage/Applications"

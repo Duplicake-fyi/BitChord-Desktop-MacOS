@@ -33,12 +33,21 @@ CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
     properties (`apple.awt.fullWindowContent`, `apple.awt.transparentTitleBar`,
     `apple.awt.windowTitleVisible=false`) extend the app content under the title bar so
     there is no separate opaque macOS title-bar strip;
-  - the sidebar/header band reserves a 32 dp title-bar band and an 80 dp leading inset on
-    macOS 26+ (28 dp / 76 dp on macOS 13–15) so the sidebar collapse toggle and page
-    headers align with the traffic lights; the BitChord wordmark is omitted in windowed
-    mode (it returns in fullscreen where native controls are hidden);
+  - the sidebar/header band reads the real AppKit traffic-light geometry once the window
+    exists (with 32 dp / 80 dp fallbacks on macOS 26+, 28 dp / 76 dp on macOS 13–15) so
+    the sidebar toggle aligns with the traffic lights; page headings drop another 12 dp
+    below the band so Home does not hug the window edge; the BitChord wordmark is omitted
+    in windowed mode and returns in fullscreen;
   - the expanded player's top controls use a compact 30 dp glass pill inside the same band
     (instead of a taller second bar), and fullscreen keeps its normal padded chrome;
+  - **Liquid Glass is enabled by default** on macOS (Compose refractive glass for sidebar,
+    player, menus, dialogs and panels), and the packaged launcher is linked against macOS
+    SDK 26.0 via `vtool` so macOS 26+ also shows the native Liquid Glass window chrome and
+    larger traffic lights;
+  - closing the red window button hides the window and keeps playback running in the Dock;
+    clicking the Dock icon reopens it, while Cmd+Q / Quit exits;
+  - choosing Dark, Light or Red in Settings immediately updates the Dock/app-switcher icon
+    (`NSApplication.applicationIconImage`) as well as the tray/PiP icon;
   - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
     transform), and stored bounds larger than their monitor fall back to the centred
     1220×780 default so a window cannot reopen screen-sized;
@@ -131,21 +140,21 @@ The CI workflow `.github/workflows/macos.yml` runs on `macos-15`, runs the share
 runtime and selected desktop tests, packages the DMG, ad-hoc signs the app, rebuilds
 the DMG and uploads the artifact `BitChord-macOS-arm64`.
 
-## Liquid Glass research notes (not enabled yet)
+## Liquid Glass notes
 
 macOS 26+ (Tahoe) only enables the new window appearance and large Liquid Glass traffic
 lights for apps whose launcher Mach-O is linked against the macOS 26 SDK
-(`LC_BUILD_VERSION` SDK >= 26.0). The JDK 21 jpackage launcher is built against an older
-SDK, so the app currently gets macOS compatibility chrome. Options researched:
+(`LC_BUILD_VERSION` SDK >= 26.0). The JDK 21 jpackage launcher stub is linked against an
+older SDK (14.2 for Temurin), so this project patches the packaged launcher to macOS
+`minos 13.0 / sdk 26.0` with `/usr/bin/vtool` in Gradle's `createDistributable` hook and
+again before signing in CI. This keeps macOS 13 compatibility while opting into Liquid
+Glass chrome on macOS 26+. Runtime AppKit measurement then aligns the Compose title-band
+to the actual traffic-light geometry. Compose's own Liquid Glass surfaces are enabled by
+default on macOS (still user-toggleable in Settings → Appearance).
 
-- Patch the packaged launcher's `LC_BUILD_VERSION` to SDK 26.0 with `vtool` and re-sign
-  (the approach used by Nucleus 3); this can opt in without upgrading the JDK but changes
-  traffic-light size/insets and should be tested against the layout.
-- Use Nucleus 3 `nucleusApplication`/`DecoratedWindow` (Tao backend, no AWT) or the
-  `compose-window-chrome` library for native Windows/macOS chrome and macOS 26 materials.
-- Use JavaFX 27 `StageStyle.EXTENDED` + `HeaderBar` (requires migrating the window layer).
-- VAqua 14 gives Swing limited Liquid Glass support, but requires a JDK built with
-  Xcode 26 or a custom jpackage launcher.
+Other options researched if a deeper native window migration is ever wanted: Nucleus 3
+(`nucleusApplication`/`DecoratedWindow`, Tao backend), `compose-window-chrome`, VAqua 14,
+or JavaFX 27 `StageStyle.EXTENDED` + `HeaderBar`.
 
 ## Notarizing the DMG with Apple
 

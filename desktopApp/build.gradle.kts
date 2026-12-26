@@ -1,4 +1,6 @@
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
@@ -901,4 +903,33 @@ compose.desktop {
         }
     }
 
+}
+
+// Opt the jpackage launcher into macOS 26+ Liquid Glass window chrome (larger traffic
+// lights, modern window corners). The JDK's launcher stub is linked against an older SDK,
+// so AppKit otherwise keeps the compatibility appearance even on macOS 26/27.
+if (targetOs == "macos") {
+    tasks.matching { it.name == "createDistributable" }.configureEach {
+        doLast {
+            val app = layout.buildDirectory.file("compose/binaries/main/app/BitChord.app").get().asFile
+            val launcher = File(app, "Contents/MacOS/BitChord")
+            if (launcher.isFile) {
+                val patched = File(launcher.parentFile, "BitChord.sdk26")
+                providers.exec {
+                    commandLine(
+                        "/usr/bin/vtool", "-set-build-version", "macos", "13.0", "26.0",
+                        "-replace", "-output", patched.absolutePath, launcher.absolutePath,
+                    )
+                }.result.get().assertNormalExitValue()
+                val permissions = Files.getPosixFilePermissions(launcher.toPath())
+                Files.move(patched.toPath(), launcher.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                Files.setPosixFilePermissions(launcher.toPath(), permissions)
+                launcher.setExecutable(true, false)
+                providers.exec {
+                    commandLine("/usr/bin/codesign", "--force", "--deep", "--sign", "-", "--timestamp=none", app.absolutePath)
+                }.result.get().assertNormalExitValue()
+                logger.lifecycle("macOS launcher SDK patched to 26.0 for Liquid Glass window chrome")
+            }
+        }
+    }
 }

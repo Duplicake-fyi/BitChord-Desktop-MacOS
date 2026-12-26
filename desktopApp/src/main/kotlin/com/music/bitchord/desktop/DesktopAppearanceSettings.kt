@@ -85,6 +85,15 @@ internal fun effectiveDesktopBlur(
 }
 
 internal fun resolveInitialLiquidGlass(prefs: DesktopPersistence): Boolean {
+    if (DesktopPlatform.isMac) {
+        // macOS gets Liquid Glass throughout by default; keep an explicit opt-out once migrated.
+        val macDefaultKey = "liquid_glass_mac_default_1_8_5"
+        if (!prefs.boolean(macDefaultKey, false)) {
+            prefs.saveBoolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS, true)
+            prefs.saveBoolean(macDefaultKey, true)
+        }
+        return prefs.boolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS, true)
+    }
     if (!prefs.boolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS_MIGRATED_1_10_5, false)) {
         prefs.saveBoolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS, false)
         prefs.saveBoolean(DesktopAppearanceSettings.KEY_LIQUID_GLASS_MIGRATED_1_10_5, true)

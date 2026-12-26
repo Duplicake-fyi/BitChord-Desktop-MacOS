@@ -30,7 +30,9 @@ internal object DesktopWindowVisibility {
     /** Persistently configure the background tray, independent of main-window visibility. */
     fun configureTray(enabled: Boolean, closeToTray: Boolean) {
         _trayEnabled.value = enabled
-        keepRunningWhenClosed = enabled && closeToTray
+        // macOS never quits when its last window is closed: the red button hides the
+        // window and the app stays in the Dock (Cmd+Q or Quit still exits).
+        keepRunningWhenClosed = DesktopPlatform.isMac || (enabled && closeToTray)
     }
 
     fun showSettings() {
@@ -77,7 +79,10 @@ internal object DesktopWindowVisibility {
         if (!keepRunningWhenClosed) return true
         hide()
         runCatching { onClosedToTray() }.onFailure { DesktopTrackLog.log("PiP activation failed; remaining in tray") }
-        DesktopTrackLog.log("window closed to the tray; playback continues")
+        DesktopTrackLog.log(
+            if (DesktopPlatform.isMac) "window hidden; playback continues (reopen from the Dock, Cmd+Q to quit)"
+            else "window closed to the tray; playback continues",
+        )
         return false
     }
 }

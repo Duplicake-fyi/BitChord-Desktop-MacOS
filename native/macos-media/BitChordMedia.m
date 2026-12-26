@@ -220,3 +220,61 @@ JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeUpd
         center.playbackState = playing ? MPNowPlayingPlaybackStatePlaying : MPNowPlayingPlaybackStatePaused;
     });
 }
+
+JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeSetIcon(
+    JNIEnv *env,
+    jobject thiz,
+    jbyteArray png
+) {
+    (void)thiz;
+    if (png == NULL) return;
+    jsize length = (*env)->GetArrayLength(env, png);
+    if (length <= 0) return;
+    jbyte *bytes = (*env)->GetByteArrayElements(env, png, NULL);
+    if (bytes == NULL) return;
+    NSData *data = [NSData dataWithBytes:bytes length:(NSUInteger)length];
+    (*env)->ReleaseByteArrayElements(env, png, bytes, JNI_ABORT);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSImage *image = [[NSImage alloc] initWithData:data];
+        if (image != nil) NSApplication.sharedApplication.applicationIconImage = image;
+    });
+}
+
+// Returns [bandHeightPx, leadingEdgeMaxXPx, centerFromTopPx] in AWT logical points.
+JNIEXPORT jfloatArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeTitleBarMetrics(JNIEnv *env, jobject thiz) {
+    (void)thiz;
+    __block float band = 0.0f;
+    __block float leadingEdge = 0.0f;
+    __block float centerFromTop = 0.0f;
+    __block BOOL found = NO;
+    void (^read)(void) = ^{
+        NSWindow *candidate = NSApp.mainWindow;
+        if (candidate == nil || !candidate.isVisible) candidate = NSApp.keyWindow;
+        if (candidate == nil || !candidate.isVisible) {
+            for (NSWindow *window in NSApp.windows) {
+                if (window.isVisible && (window.styleMask & NSWindowStyleMaskTitled)) {
+                    candidate = window;
+                    break;
+                }
+            }
+        }
+        if (candidate == nil) return;
+        NSButton *closeButton = [candidate standardWindowButton:NSWindowCloseButton];
+        NSButton *zoomButton = [candidate standardWindowButton:NSWindowZoomButton];
+        if (closeButton == nil || zoomButton == nil || closeButton.isHidden || zoomButton.isHidden) return;
+        NSRect closeRect = [closeButton convertRect:closeButton.bounds toView:nil];
+        NSRect zoomRect = [zoomButton convertRect:zoomButton.bounds toView:nil];
+        CGFloat height = NSHeight(candidate.frame);
+        centerFromTop = (float)(height - NSMidY(closeRect));
+        band = centerFromTop * 2.0f;
+        leadingEdge = (float)NSMaxX(zoomRect);
+        found = YES;
+    };
+    if ([NSThread isMainThread]) read(); else dispatch_sync(dispatch_get_main_queue(), read);
+    if (!found) return NULL;
+    jfloatArray result = (*env)->NewFloatArray(env, 3);
+    if (result == NULL) return NULL;
+    jfloat values[3] = { band, leadingEdge, centerFromTop };
+    (*env)->SetFloatArrayRegion(env, result, 0, 3, values);
+    return result;
+}

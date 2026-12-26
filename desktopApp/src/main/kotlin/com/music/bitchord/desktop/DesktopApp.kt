@@ -7377,6 +7377,7 @@ private fun DesktopSidebar(
     val floating = LocalDesktopSidebarFloating.current
     val linuxImmersive = LocalDesktopLinuxImmersive.current
     val sidebarGlowEnabled by DesktopAppearanceSettings.sidebarGlow.collectAsState()
+    val liquidGlassEnabled by DesktopAppearanceSettings.liquidGlass.collectAsState()
     val blurAvailable = DesktopAppearanceSettings.blurEnabled(DesktopBlurArea.APP_CHROME) &&
         LocalDesktopBackdrop.current != null &&
         isRuntimeShaderSupported()
@@ -7387,8 +7388,7 @@ private fun DesktopSidebar(
         sidebarGlowEnabled = sidebarGlowEnabled,
     )
     val sidebarSurface = when (surfaceMode) {
-        DesktopSidebarSurfaceMode.SOLID,
-        DesktopSidebarSurfaceMode.LIQUID_GLASS -> Modifier.desktopSidebarGlow(
+        DesktopSidebarSurfaceMode.SOLID -> Modifier.desktopSidebarGlow(
             fallbackColor = sidebarColor,
             area = DesktopBlurArea.APP_CHROME,
             blurRadiusDp = 140f,
@@ -7397,6 +7397,31 @@ private fun DesktopSidebar(
             contrast = 0.80f,
             brightness = if (DesktopTheme.isDark) -0.03f else 0f,
         )
+        DesktopSidebarSurfaceMode.LIQUID_GLASS -> if (liquidGlassEnabled) {
+            Modifier.desktopLiquidGlass(
+                shape = RectangleShape,
+                area = DesktopBlurArea.APP_CHROME,
+                blurRadiusDp = 90f,
+                surfaceOpacity = if (DesktopTheme.isDark) 0.44f else 0.64f,
+                saturation = 1.12f,
+                contrast = 0.86f,
+                brightness = if (DesktopTheme.isDark) -0.03f else 0f,
+                useLens = false,
+                highlight = null,
+                shadow = null,
+                fallbackColor = sidebarColor,
+            )
+        } else {
+            Modifier.desktopSidebarGlow(
+                fallbackColor = sidebarColor,
+                area = DesktopBlurArea.APP_CHROME,
+                blurRadiusDp = 140f,
+                surfaceOpacity = if (DesktopTheme.isDark) 0.46f else 0.66f,
+                saturation = 1.12f,
+                contrast = 0.80f,
+                brightness = if (DesktopTheme.isDark) -0.03f else 0f,
+            )
+        }
         DesktopSidebarSurfaceMode.WINDOWS_MICA -> {
             val tintMod = Modifier.background(windowsMicaArtistTint)
             if (blurAvailable && sidebarGlowEnabled) {
