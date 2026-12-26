@@ -4,6 +4,17 @@ This repository contains the macOS (Apple Silicon) port of BitChord Desktop Revi
 The desktop build now targets **macOS 13+ on arm64** only; the old Windows/Linux desktop
 CI workflows were removed. Upstream licensing and notices remain GPL-3.0.
 
+The port is updated to **upstream BitChord Desktop Revived v1.11.1**. Imported upstream
+features include Home Speed Dial and category chips, collapsible Library section pages,
+Queue Undo/selection, the redesigned Liquid Glass square PiP mini-player, Audio DSP
+(`PeakLimiter`, `MixStyles`, `LoudnessProcessor`, sleep fade-out, 2-stem karaoke),
+global/per-source Proxy and YouTube address-family controls, `ScrobbleOutbox`,
+WebDAV/SMB network libraries, LocalGroups/OfflinePlaylists, download removal options,
+inline playlist menus, 13 upstream icon variants plus the port's Red icon, new locales
+(`fa`, `sv`, `zh-HK`, `zh-TW`), InnerTubeX 403-stall/fallback fixes, and the upstream
+startup/rendering/RAM optimizations. Mac-specific window, Dock, media-key, updater and
+sign-in behavior is preserved.
+
 ## What changed for macOS
 
 - **Platform detection**: `DesktopPlatform.isMac` identifies macOS (`Mac`/`Darwin`).

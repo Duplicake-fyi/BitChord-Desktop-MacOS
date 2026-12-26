@@ -211,6 +211,21 @@ internal fun DesktopBackgroundPlaybackHost(
         DesktopTrayMenu.publish(title, playback.isPlaying)
     }
 
+    // Start Windows SMTC on IO so DLL loading and WinRT pump startup never block the EDT.
+    LaunchedEffect(service) {
+        withContext(Dispatchers.IO) {
+            DesktopWindowsMedia.start(
+                DesktopWindowsMedia.Controller(
+                    onPlay = service::play,
+                    onPause = service::pause,
+                    onNext = service::next,
+                    onPrevious = service::previous,
+                    onStop = service::pause,
+                ),
+            )
+        }
+    }
+
     DisposableEffect(service, pipHost) {
         val session = DesktopPipSession(
             presentation = {
@@ -219,12 +234,29 @@ internal fun DesktopBackgroundPlaybackHost(
                 val song = service.selectedSong.value ?: state.song
                 val queue = service.liveQueue.value
                 DesktopPipState(
-                    song = song, playing = state.isPlaying, loading = state.isLoading,
-                    buffering = state.awaitingAudio, durationMs = state.durationMs,
-                    previous = queue.hasPrevious, next = song != null,
+                    song = song,
+                    playing = state.isPlaying,
+                    loading = state.isLoading,
+                    buffering = state.awaitingAudio,
+                    durationMs = state.durationMs,
+                    previous = queue.hasPrevious,
+                    next = song != null,
                     controlsLocked = DesktopListenTogether.state.value.controlsLocked,
-                    lyricsTrack = lyrics.trackId, lyrics = lyrics.result?.lines,
-                    lyricsLoading = lyrics.loading, lyricsError = lyrics.error,
+                    lyricsTrack = lyrics.trackId,
+                    lyrics = lyrics.result?.lines,
+                    lyricsLoading = lyrics.loading,
+                    lyricsError = lyrics.error,
+                    shuffle = service.shuffleState.value,
+                    repeatMode = service.repeatState.value,
+                    autoplay = service.autoplayState.value,
+                    automix = service.automixState.value,
+                    volume = DesktopPlayerHost.volumeLevel.value,
+                    isLiked = song != null && song.videoId in service.likedIds.value,
+                    canLike = song != null,
+                    streamFormat = state.streamFormat,
+                    queueSongs = queue.songs,
+                    queueIndex = queue.index,
+                    historySongs = service.history.value,
                 )
             },
             position = service.position,
@@ -232,6 +264,24 @@ internal fun DesktopBackgroundPlaybackHost(
             onPrevious = service::previous,
             onNext = service::next,
             onSeek = service::seek,
+            onToggleShuffle = { service.shuffle(!service.shuffleState.value) },
+            onCycleRepeat = {
+                val nextStatus = when (service.repeatState.value) {
+                    "OFF" -> "Playlist"
+                    "ALL" -> "Track"
+                    else -> "None"
+                }
+                service.loopStatus(nextStatus)
+            },
+            onToggleAutoplay = { service.setAutoplay(!service.autoplayState.value) },
+            onToggleAutomix = { service.setAutomix(!service.automixState.value) },
+            onVolumeChange = { value -> service.volume(value.toDouble()) },
+            onToggleLike = {
+                (service.selectedSong.value ?: service.pipPlayback.value.song)?.let(service::toggleLike)
+            },
+            onJumpToQueue = service::jumpToQueueIndex,
+            onRemoveFromQueue = service::removeFromQueue,
+            onClearUpcoming = service::clearUpcoming,
         )
         pipHost.session = session
         DesktopWindowVisibility.onMainShown = pipHost.controller::mainShown
@@ -259,15 +309,6 @@ internal fun DesktopBackgroundPlaybackHost(
                 }
             },
         )
-        DesktopWindowsMedia.start(
-            DesktopWindowsMedia.Controller(
-                onPlay = service::play,
-                onPause = service::pause,
-                onNext = service::next,
-                onPrevious = service::previous,
-                onStop = service::pause,
-            ),
-        )
         DesktopMacMedia.start(
             DesktopMacMedia.Controller(
                 onPlay = service::play,
@@ -292,8 +333,10 @@ internal fun DesktopBackgroundPlaybackHost(
             DesktopWindowVisibility.onMainShown = {}
             DesktopWindowVisibility.onClosedToTray = {}
             pipHost.controller.dispose()
-            DesktopWindowsMedia.stop()
-            DesktopMacMedia.stop()
+            DesktopApplicationResources.owner.scope.launch(Dispatchers.IO) {
+                DesktopWindowsMedia.stop()
+                DesktopMacMedia.stop()
+            }
             DesktopWindowsTaskbarControls.stop()
         }
     }

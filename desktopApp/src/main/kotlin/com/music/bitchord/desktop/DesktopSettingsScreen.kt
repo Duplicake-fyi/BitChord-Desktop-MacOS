@@ -127,6 +127,10 @@ internal fun DesktopSettingsScreen(
     outputSummary: String,
     downloadQuality: String,
     onDownloadQualityChange: (String) -> Unit,
+    downloadLyricsWithSongs: Boolean = true,
+    onDownloadLyricsWithSongsChange: (Boolean) -> Unit = {},
+    downloadAnimatedSongArt: Boolean = false,
+    onDownloadAnimatedSongArtChange: (Boolean) -> Unit = {},
     audioQuality: DesktopAudioQuality,
     onAudioQualityChange: (DesktopAudioQuality) -> Unit,
     sleepAfterTrack: Boolean,
@@ -143,6 +147,7 @@ internal fun DesktopSettingsScreen(
     onCustomizeHome: () -> Unit = {},
 ) {
     var editingSource by remember { mutableStateOf<DesktopSourceConfig?>(null) }
+    var editingSignatureApi by remember { mutableStateOf(false) }
     var pendingResetMode by remember { mutableStateOf<DesktopResetMode?>(null) }
     var confirmImportBackup by remember { mutableStateOf(false) }
     var backupStatusDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -158,7 +163,14 @@ internal fun DesktopSettingsScreen(
     }
     val settingsQuery = remember(query, searching) { DesktopSettingsQuery(if (searching) query else "") }
     val outputOptions = remember { linkedMapOf("PCM_16" to "16-bit PCM", "FLOAT_32" to "32-bit float") }
-    val downloadOptions = remember { linkedMapOf("STANDARD" to "Standard", "HIGH" to "High", "LOSSLESS" to "Lossless") }
+    val downloadOptions = remember {
+        linkedMapOf(
+            "AUTO" to "Auto",
+            "STANDARD" to "Standard",
+            "HIGH" to "High",
+            "LOSSLESS" to "Lossless",
+        )
+    }
     val audioSearch = DesktopAudioQuality.entries.joinToString { "${it.label} ${it.detail}" } + " streaming bitrate source ceiling"
     val automixSearch = AutomixPerformanceMode.entries.joinToString { "${it.label()} ${it.detail()}" }
     val fontSearch = DesktopFontMode.entries.joinToString { "${fontLabel(it)} ${fontDetail(it)}" } + " typeface typography"
@@ -217,6 +229,12 @@ internal fun DesktopSettingsScreen(
             }
             navigationRow("Last.fm", "Connect, disconnect, scrobble tracks, primary artist, now playing, and scrobble timing") { onOpenPage(INTEGRATIONS) }
             navigationRow("ListenBrainz", "Connect with a token, disconnect and scrobble the primary artist") { onOpenPage(INTEGRATIONS) }
+            navigationRow("Resonance", "Self-hosted scrobbler with Bearer API key and offline retry outbox") { onOpenPage(INTEGRATIONS) }
+        }
+        sections.section(NETWORK) {
+            navigationRow("Proxy", "HTTP, HTTPS, SOCKS5 global proxy with encrypted auth and test connection") { onOpenPage(NETWORK) }
+            navigationRow("WebDAV music library", "Connect Nextcloud, ownCloud, or WebDAV server for streaming & uploads") { onOpenPage(NETWORK) }
+            navigationRow("SMB / NAS share", "Add a mounted network share or UNC path for local network music") { onOpenPage(NETWORK) }
         }
         sections.section(LISTEN_TOGETHER) {
             navigationRow(LISTEN_TOGETHER.title, "Create or join a room by code, nickname, party size, custom server, queue and host controls") { onOpenPage(LISTEN_TOGETHER) }
@@ -294,13 +312,44 @@ internal fun DesktopSettingsScreen(
 
     sections.section(DOWNLOADS) {
         choice(
-            DOWNLOAD_QUALITY.title,
-            downloadOptions[downloadQuality] ?: downloadQuality,
-            "offline Standard High Lossless",
+            "Download Quality",
+            downloadOptions[downloadQuality] ?: downloadOptions.getValue("AUTO"),
+            "offline Auto Standard High Lossless addon YouTube M4A",
+            subtitle = "Uses a download-capable addon when available, or falls back to YouTube M4A.",
             icon = BitChordIcons.Download,
         ) {
             onOpenPage(DOWNLOAD_QUALITY)
         }
+        toggle(
+            "Download Lyrics with Songs",
+            "Save synced lyrics alongside downloaded songs in BitChord/lyrics and embed lyrics tags.",
+            downloadLyricsWithSongs,
+            onDownloadLyricsWithSongsChange,
+            icon = DesktopIcons.Player.Lyrics,
+        )
+        toggle(
+            "Download animated song art",
+            "Save Apple Music or Spotify motion artwork alongside downloaded songs in BitChord/thumbnails.",
+            downloadAnimatedSongArt,
+            onDownloadAnimatedSongArtChange,
+            icon = DesktopIcons.Status.Sparkles,
+        )
+        val syncPlaylists by DesktopDownloadExtras.syncDownloadedPlaylists.collectAsState()
+        toggle(
+            DesktopStrings["sync_downloaded_playlists", "Keep playlists updated"],
+            DesktopStrings["sync_downloaded_playlists_subtitle", "Checks periodically and downloads songs newly added to your downloaded playlists"],
+            syncPlaylists,
+            DesktopDownloadExtras::setSyncDownloadedPlaylists,
+            icon = BitChordIcons.Download,
+        )
+        val downloadLiked by DesktopDownloadExtras.downloadLikedSongs.collectAsState()
+        toggle(
+            DesktopStrings["download_liked_songs", "Download liked songs"],
+            DesktopStrings["download_liked_songs_subtitle", "Automatically downloads your Liked Music and songs you like from now on"],
+            downloadLiked,
+            DesktopDownloadExtras::setDownloadLikedSongs,
+            icon = BitChordIcons.Heart,
+        )
     }
 
     sections.section(PLAYBACK) {
@@ -373,6 +422,13 @@ internal fun DesktopSettingsScreen(
             badge = "BETA",
         )
         if (automix) {
+            val automixSameAlbum by DesktopAudioExtras.automixSameAlbum.collectAsState()
+            toggle(
+                DesktopStrings["automix_same_album", "Mix album tracks"],
+                DesktopStrings["automix_same_album_subtitle", "Blend songs in a row from the same album too, instead of playing them gapless"],
+                automixSameAlbum,
+                DesktopAudioExtras::setAutomixSameAlbum,
+            )
             val title = DesktopStrings["automix_duration", "Automix duration"]
             val description = if (bitPerfectBypass) {
                 "Bypassed in Bit-perfect mode"
@@ -455,6 +511,34 @@ internal fun DesktopSettingsScreen(
             skipSilence,
             onSkipSilenceChange,
             icon = DesktopIcons.Audio.VolumeOff,
+        )
+        val loudnessNorm by DesktopAudioExtras.loudnessNormalization.collectAsState()
+        toggle(
+            DesktopStrings["loudness_normalization", "Loudness normalization"],
+            if (bitPerfectBypass) {
+                "Bypassed in Bit-perfect mode"
+            } else {
+                DesktopStrings["loudness_normalization_subtitle", "Levels tracks independently with peak limiting during blends"]
+            },
+            loudnessNorm,
+            DesktopAudioExtras::setLoudnessNormalization,
+            icon = DesktopIcons.Audio.Waveform,
+        )
+        val sleepFade by DesktopAudioExtras.sleepTimerFadeOut.collectAsState()
+        toggle(
+            DesktopStrings["sleep_timer_fade_out", "Fade out before pausing"],
+            DesktopStrings["sleep_timer_fade_out_subtitle", "Gradually lowers volume over the last 30 seconds of the sleep timer"],
+            sleepFade,
+            DesktopAudioExtras::setSleepTimerFadeOut,
+            icon = DesktopIcons.Player.SleepTimer,
+        )
+        val karaokeTwoStem by DesktopAudioExtras.karaokeTwoStemFallback.collectAsState()
+        toggle(
+            "Lightweight 2-stem Karaoke fallback",
+            "Use Vocals-Only separation on slower machines instead of full 4-stem SCNet",
+            karaokeTwoStem,
+            DesktopAudioExtras::setKaraokeTwoStemFallback,
+            icon = com.music.bitchord.ui.icons.SfStyleIcons.KaraokeMic,
         )
         iconRow(
             DesktopIcons.Player.SleepTimer,
@@ -645,6 +729,14 @@ internal fun DesktopSettingsScreen(
             onAnimatedCanvasChange,
             icon = DesktopIcons.Settings.Animation,
         )
+        val disableArtistVideo by DesktopAppearanceSettings.disableArtistVideo.collectAsState()
+        toggle(
+            DesktopStrings["disable_artist_video", "Disable artist's looping video"],
+            DesktopStrings["disable_artist_video_subtitle", "Shows a still photo instead of the looping video on artist pages and Home top picks"],
+            disableArtistVideo,
+            DesktopAppearanceSettings::setDisableArtistVideo,
+            icon = DesktopIcons.Player.VideoCamera,
+        )
         val disableSpotifyCanvas by DesktopAppearanceSettings.disableSpotifyCanvas.collectAsState()
         toggle(
             "Disable Spotify Canvas",
@@ -663,6 +755,31 @@ internal fun DesktopSettingsScreen(
                 },
                 onClick = { onOpenPage(SPOTIFY_CANVAS) },
             )
+        }
+        val artistSignaturesEnabled by DesktopSignatureSettings.enabled.collectAsState()
+        val signatureApiUrl by DesktopSignatureSettings.url.collectAsState()
+        toggle(
+            DesktopStrings["artist_signatures", "Artist signatures"],
+            DesktopStrings["artist_signatures_subtitle", "Shows a handwritten signature when Apple Music has no title logo"],
+            artistSignaturesEnabled,
+            DesktopSignatureSettings::setEnabled,
+            icon = DesktopIcons.Settings.SignatureNib,
+        )
+        if (artistSignaturesEnabled || searching) {
+            row(
+                signatureApiUrl.ifBlank { DesktopStrings["artist_signatures_url", "Signature API URL"] },
+                if (signatureApiUrl.isNotBlank()) "Tap to edit or test /v1/health" else "Not configured — click to set API URL",
+                "artist signature handwritten logo api health",
+                icon = true,
+            ) {
+                DesktopSettingsRow(
+                    signatureApiUrl.ifBlank { DesktopStrings["artist_signatures_url", "Set signature API URL"] },
+                    subtitle = if (signatureApiUrl.isNotBlank()) "Tap to edit or test /v1/health" else "Not configured",
+                    icon = DesktopIcons.Settings.Globe,
+                    value = if (signatureApiUrl.isNotBlank()) "On" else "Off",
+                    onClick = { editingSignatureApi = true },
+                )
+            }
         }
         toggle(
             DesktopStrings["synced_lyrics", "Synced lyrics"],
@@ -920,17 +1037,26 @@ internal fun DesktopSettingsScreen(
     }
 
     sections.section(STORAGE) {
+        val unlimitedCache by DesktopDownloadExtras.unlimitedSongCache.collectAsState()
+        toggle(
+            DesktopStrings["song_cache_unlimited", "Unlimited song cache"],
+            "Keep cached audio on disk without enforcing a maximum size limit",
+            unlimitedCache,
+            DesktopDownloadExtras::setUnlimitedSongCache,
+            icon = DesktopIcons.Settings.Storage,
+        )
         var limitMb by remember { mutableStateOf(DesktopMediaCache.limitMb()) }
         var cleared by remember { mutableStateOf<String?>(null) }
         val cacheScope = rememberCoroutineScope()
         row(DesktopStrings["song_cache_limit", "Song cache limit"], "Keep downloaded audio on disk, media cache space", icon = true) {
             DesktopSettingsControl(
                 title = DesktopStrings["song_cache_limit", "Song cache limit"],
-                subtitle = if (limitMb > DesktopMediaCache.WARNING_MB) {
-                    "Keeps up to ${formatCacheSize(limitMb)} of downloaded audio on disk. " +
-                        "This can take a noticeable share of your free space."
-                } else {
-                    "Keeps media on disk. Playback audio ranges use a separate cache capped at 256 MB."
+                subtitle = when {
+                    unlimitedCache -> "Unlimited — cache eviction is turned off"
+                    limitMb > DesktopMediaCache.WARNING_MB ->
+                        "Keeps up to ${formatCacheSize(limitMb)} of downloaded audio on disk. " +
+                            "This can take a noticeable share of your free space."
+                    else -> "Keeps media on disk. Playback audio ranges use a separate cache capped at 256 MB."
                 },
                 icon = DesktopIcons.Settings.Storage,
             ) {
@@ -941,9 +1067,27 @@ internal fun DesktopSettingsScreen(
                     valueRange = DesktopMediaCache.MIN_LIMIT_MB.toFloat()..
                         DesktopMediaCache.MAX_LIMIT_MB.toFloat(),
                     steps = 18,
+                    enabled = !unlimitedCache,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(formatCacheSize(limitMb), color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (unlimitedCache) "Unlimited" else formatCacheSize(limitMb),
+                    color = DesktopSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        iconRow(
+            DesktopIcons.Settings.Folder,
+            "Open cache folder",
+            DesktopMediaCache.directory.toString(),
+        ) {
+            runCatching {
+                val dir = DesktopMediaCache.directory.toFile()
+                if (!dir.exists()) dir.mkdirs()
+                if (java.awt.Desktop.isDesktopSupported()) {
+                    java.awt.Desktop.getDesktop().open(dir)
+                }
             }
         }
         iconRow(
@@ -1064,6 +1208,14 @@ internal fun DesktopSettingsScreen(
             DesktopAppearanceSettings::setHideVolumeBar,
             icon = DesktopIcons.Audio.VolumeOff,
         )
+        val showQueueHistory by DesktopAppearanceSettings.showQueueHistory.collectAsState()
+        toggle(
+            DesktopStrings["show_queue_history", "Show queue history"],
+            DesktopStrings["show_queue_history_subtitle", "Show up to 25 previously played songs above Now playing in the queue"],
+            showQueueHistory,
+            DesktopAppearanceSettings::setShowQueueHistory,
+            icon = DesktopIcons.Settings.History,
+        )
         toggle(
             DesktopStrings["show_nerd_stats", "Show stats for nerds"],
             DesktopStrings["show_nerd_stats_subtitle", "Codec, bitrate and sample rate on the player"],
@@ -1082,7 +1234,7 @@ internal fun DesktopSettingsScreen(
                 Text(
                     DesktopStrings[
                         "d_app_icon_launcher_note",
-                        "Installed shortcuts and pinned launcher icons may keep the default Dark icon.",
+                        "Updates the running window, taskbar, and tray immediately. Pinned shortcuts and Linux docks sync when writable and may need a launcher refresh.",
                     ],
                     color = DesktopSecondary,
                     style = MaterialTheme.typography.bodySmall,
@@ -1210,6 +1362,12 @@ internal fun DesktopSettingsScreen(
                 },
                 onTest = onTestSource,
             )
+        }
+    }
+
+    if (editingSignatureApi) {
+        DesktopModalPortal {
+            DesktopSignatureApiDialog(onDismiss = { editingSignatureApi = false })
         }
     }
 

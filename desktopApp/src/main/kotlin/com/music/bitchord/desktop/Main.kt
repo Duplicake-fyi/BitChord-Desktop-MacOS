@@ -68,12 +68,17 @@ fun main() {
     // The player is the phone's, from the shared UI module; this is what it reads underneath.
     PlayerPlatform.install(DesktopPlayerHost)
     com.music.bitchord.ui.AppUi.install(DesktopAppUiHost)
+    com.music.bitchord.ui.screens.SpeedDialSetting.enabled = DesktopContentPreferences.homeSpeedDialFlow
     // The data layer both apps share logs through here, and keeps translated
     // lyrics beside the rest of the desktop's cache.
     DebugLog.sink = DebugLog.Sink { level, tag, message, error ->
         DesktopTrackLog.log("$tag/$level: $message" + (error?.let { " (${it.message})" } ?: ""))
     }
     LyricsTranslation.cacheDir = DesktopMediaCache.directory.toFile()
+    // Apply any persisted global HTTP/HTTPS/SOCKS5 proxy immediately.
+    DesktopProxySettings.config.value
+    // Publish saved WebDAV credentials into Http's auth interceptor.
+    DesktopWebDavRepository.config.value
     // Spotify's account library shares the web-player token implementation used by Canvas.
     SpotifyLibrary.auth = SpotifyLibrary.Auth {
         DesktopSpotifyLibraryAuth.tokens()
@@ -140,8 +145,11 @@ private fun desktopMain(
         withContext(Dispatchers.IO) {
             runCatching { DesktopPresence.install(DesktopApplicationResources.owner) }
                 .onFailure { DesktopTrackLog.log("presence initialization failed: ${it.javaClass.simpleName}") }
+            if (DesktopPlatform.isWindows) preloadCaptionIconFont()
+        }
+        delay(3_500L)
+        withContext(Dispatchers.IO) {
             DesktopAppleMusicCanvas.warmToken()
-            DesktopSpotifyLibraryAuth.warmTokens()
         }
     }
     // Closing puts the window away rather than ending the process, while there is a tray icon to
@@ -492,11 +500,11 @@ private fun desktopMain(
             }
             startup.awaitInteractive()
             if (pollDark) DesktopTheme.updateSystemDark(withContext(Dispatchers.IO) { DesktopSystemTheme.isDark() })
-            if (pollAccent) DesktopTheme.updateSystemAccent(withContext(Dispatchers.IO) { DesktopSystemTheme.accentColor() })
+            if (pollAccent) DesktopTheme.updateSystemAccentColors(withContext(Dispatchers.IO) { DesktopSystemTheme.accentColors() })
             while (true) {
                 delay(15_000)
                 if (pollDark) DesktopTheme.updateSystemDark(withContext(Dispatchers.IO) { DesktopSystemTheme.isDark() })
-                if (pollAccent) DesktopTheme.updateSystemAccent(withContext(Dispatchers.IO) { DesktopSystemTheme.accentColor() })
+                if (pollAccent) DesktopTheme.updateSystemAccentColors(withContext(Dispatchers.IO) { DesktopSystemTheme.accentColors() })
             }
         }
         // Update both the AWT surface and Windows' system caption without remounting UI.
@@ -518,8 +526,15 @@ private fun desktopMain(
                 DesktopWindowsCaptionAppearance.setDarkMode(isDarkTheme)
             }
         }
+        LaunchedEffect(composeWindow, appIcon, startup) {
+            startup.awaitInteractive()
+            DesktopWindowIcon.applyAndSync(composeWindow, appIcon, syncSystemLauncher = false)
+            delay(2_000L)
+            DesktopWindowIcon.applyAndSync(composeWindow, appIcon, syncSystemLauncher = true)
+        }
         DisposableEffect(composeWindow) {
             onDispose {
+                DesktopWindowIcon.release(composeWindow)
                 DesktopWindowsCaptionAppearance.detach(composeWindow)
                 if (DesktopPlatform.isWindows) {
                     DesktopWindowsTaskbarControls.detach(composeWindow)
@@ -527,10 +542,14 @@ private fun desktopMain(
                 }
             }
         }
+        var wasVisible by remember(composeWindow) { mutableStateOf(visible) }
         LaunchedEffect(composeWindow, visible) {
-            if (DesktopPlatform.isWindows && visible) {
+            val becameVisible = !wasVisible && visible
+            wasVisible = visible
+            if (DesktopPlatform.isWindows && becameVisible) {
                 delay(150)
                 DesktopWindowsTaskbarControls.resync(composeWindow)
+                DesktopWindowIcon.applyAndSync(composeWindow, appIcon, syncSystemLauncher = false)
             }
         }
         LaunchedEffect(raiseRequest) {
@@ -568,6 +587,13 @@ private fun desktopMain(
                 // AWT dimensions use logical screen coordinates; its peer applies monitor DPI.
                 // Leave the opening size to rememberWindowState, including native frame insets.
                 composeWindow.minimumSize = Dimension(DesktopMainWindowGeometry.MIN_WIDTH, DesktopMainWindowGeometry.MIN_HEIGHT)
+                // Unpack and load native Windows DLLs off the EDT to avoid blocking the Win32 message loop.
+                withContext(Dispatchers.IO) {
+                    DesktopWindowsCaptionAppearance.preload()
+                    DesktopWindowsNativeCaption.preload()
+                    DesktopWindowsTaskbarControls.preload()
+                    DesktopWindowsNativeAudio.preload()
+                }
                 // Styling may need the HWND created a frame after composition. Never gate the
                 // integrated caption or taskbar controls on optional DWM attribute styling.
                 repeat(40) {
@@ -718,7 +744,7 @@ private fun desktopMain(
             state = state,
             visible = visible,
             title = "BitChord",
-            icon = painterResource(appIcon.resource),
+            icon = null,
             decoration = WindowDecoration.SystemDefault,
             transparent = false,
             resizable = true,
@@ -732,7 +758,7 @@ private fun desktopMain(
                 onCloseRequest = closeWindow,
                 visible = visible,
                 title = "BitChord",
-                icon = painterResource(appIcon.resource),
+                icon = null,
                 state = state,
                 // Linux uses client-side immersive decorations when enabled; otherwise the OS draws its frame.
                 undecorated = linuxImmersiveEnabled,
