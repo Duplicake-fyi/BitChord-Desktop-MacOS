@@ -48,7 +48,10 @@ sign-in behavior is preserved.
     the native traffic lights to a 22 dp vertical centre (44 dp band), so traffic lights,
     sidebar toggle, page headings and player pills share one aligned row with enough
     breathing room from the rounded window corner; the BitChord wordmark is omitted in
-    windowed mode and returns in fullscreen;
+    windowed mode and returns in fullscreen; AppKit title-bar reads and anchoring are
+    marshalled asynchronously to the main queue (with a timeout for the one-off metric
+    read) so resize/fullscreen transitions cannot deadlock the AWT event thread when the
+    expanded player exits fullscreen or is minimised;
   - the expanded player's top controls use a compact 30 dp glass pill inside the same band
     (instead of a taller second bar), and fullscreen keeps its normal padded chrome;
   - **Liquid Glass is enabled by default** on macOS (Compose refractive glass for sidebar,

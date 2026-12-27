@@ -270,7 +270,22 @@ JNIEXPORT jfloatArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_na
         leadingEdge = (float)NSMaxX(zoomRect);
         found = YES;
     };
-    if ([NSThread isMainThread]) read(); else dispatch_sync(dispatch_get_main_queue(), read);
+    if ([NSThread isMainThread]) {
+        read();
+    } else {
+        // The AWT event thread is not AppKit's main thread. Never block it with
+        // dispatch_sync while AppKit is inside a window transition: that deadlocks
+        // the window server (for example when leaving fullscreen). Read the title
+        // bar asynchronously and give up if the main thread does not answer.
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            read();
+            dispatch_semaphore_signal(done);
+        });
+        if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC)) != 0) {
+            return NULL;
+        }
+    }
     if (!found) return NULL;
     jfloatArray result = (*env)->NewFloatArray(env, 3);
     if (result == NULL) return NULL;
@@ -313,5 +328,8 @@ JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeAnc
             [button setFrame:superRect];
         }
     };
-    if ([NSThread isMainThread]) apply(); else dispatch_sync(dispatch_get_main_queue(), apply);
+    // Fire-and-forget: callers include the AWT UI thread during window resize and
+    // fullscreen transitions. Blocking on the AppKit main queue there can deadlock
+    // the whole app, so never wait for the layout pass to finish.
+    if ([NSThread isMainThread]) apply(); else dispatch_async(dispatch_get_main_queue(), apply);
 }
