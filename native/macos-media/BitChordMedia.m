@@ -226,7 +226,7 @@ JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeSet
     JNIEnv *env,
     jobject thiz,
     jbyteArray png,
-    jboolean persist
+    jboolean useBundleIcon
 ) {
     (void)thiz;
     if (png == NULL) return;
@@ -237,22 +237,19 @@ JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeSet
     NSData *data = [NSData dataWithBytes:bytes length:(NSUInteger)length];
     (*env)->ReleaseByteArrayElements(env, png, bytes, JNI_ABORT);
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSImage *image = [[NSImage alloc] initWithData:data];
-        if (image == nil) return;
-        // Replaces the running Dock / app-switcher tile immediately.
-        NSApplication.sharedApplication.applicationIconImage = image;
-        if (persist == JNI_TRUE) {
-            // Persist the custom icon on the .app bundle so Finder, Launchpad and a pinned
-            // Dock tile keep it after BitChord quits. Read-only installs (for example a
-            // mounted DMG) simply keep the runtime icon and retry on the next launch.
+        NSImage *image = nil;
+        if (useBundleIcon == JNI_TRUE) {
+            // Prefer the exact persisted .icns so the running Dock tile is identical to the
+            // bundle icon macOS shows after BitChord quits (including system icon styling).
             NSString *bundlePath = NSBundle.mainBundle.bundlePath;
-            if (bundlePath.length > 0 && [bundlePath.pathExtension isEqualToString:@"app"]) {
-                BOOL ok = [[NSWorkspace sharedWorkspace] setIcon:image forFile:bundlePath options:0];
-                if (!ok) {
-                    NSLog(@"BitChord: could not persist Dock icon at %@", bundlePath);
-                }
+            if (bundlePath.length > 0) {
+                NSString *icnsPath = [bundlePath stringByAppendingPathComponent:@"Contents/Resources/BitChord.icns"];
+                image = [[NSImage alloc] initWithContentsOfFile:icnsPath];
             }
         }
+        if (image == nil) image = [[NSImage alloc] initWithData:data];
+        if (image == nil) return;
+        NSApplication.sharedApplication.applicationIconImage = image;
     });
 }
 

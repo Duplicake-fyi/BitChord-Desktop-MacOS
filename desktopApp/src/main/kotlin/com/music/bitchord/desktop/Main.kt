@@ -156,20 +156,35 @@ private fun desktopMain(
     // bring it back from — see [DesktopWindowVisibility].
     val visible by DesktopWindowVisibility.visible.collectAsState()
     val raiseRequest by DesktopWindowVisibility.raiseRequest.collectAsState()
-    fun applySelectedDockIcon(persist: Boolean = false) {
+    val macPersistedIcon = remember { java.util.concurrent.atomic.AtomicReference<DesktopAppIcon?>(null) }
+    suspend fun applySelectedDockIconNow(persist: Boolean = false) {
         if (!DesktopPlatform.isMac) return
         val selected = DesktopAppIconSettings.selected.value
-        DesktopApplicationResources.owner.scope.launch(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             runCatching { Res.readBytes(selected.pngPath) }
                 .onSuccess { png ->
                     if (persist) {
                         // Replace Contents/Resources/BitChord.icns and re-sign the bundle so the
                         // Dock keeps the custom icon for the app while it is not running.
-                        DesktopMacMedia.applicationBundlePath()?.let { bundle ->
-                            DesktopMacAppIconPersistence.apply(selected, png, bundle)
-                        }
+                        val bundle = DesktopMacMedia.applicationBundlePath()
+                        val persisted = bundle != null && DesktopMacAppIconPersistence.apply(selected, png, bundle)
+                        macPersistedIcon.set(if (persisted) selected else null)
                     }
-                    DesktopMacMedia.setApplicationIcon(png, persist = false)
+                    val useBundle = macPersistedIcon.get() == selected ||
+                        (macPersistedIcon.get() == null && selected == DesktopAppIcon.DARK)
+                    DesktopMacMedia.setApplicationIcon(png, useBundleIcon = useBundle)
+                }
+        }
+    }
+    fun applySelectedDockIcon() {
+        if (!DesktopPlatform.isMac) return
+        DesktopApplicationResources.owner.scope.launch(Dispatchers.IO) {
+            val selected = DesktopAppIconSettings.selected.value
+            runCatching { Res.readBytes(selected.pngPath) }
+                .onSuccess { png ->
+                    val useBundle = macPersistedIcon.get() == selected ||
+                        (macPersistedIcon.get() == null && selected == DesktopAppIcon.DARK)
+                    DesktopMacMedia.setApplicationIcon(png, useBundleIcon = useBundle)
                 }
         }
     }
@@ -232,25 +247,20 @@ private fun desktopMain(
     val pipHost = remember { DesktopPipHost() }
     val appIcon by DesktopAppIconSettings.selected.collectAsState()
     var appIconApplied by remember { mutableStateOf(false) }
-    LaunchedEffect(appIcon) {
+    LaunchedEffect(appIcon, visible) {
         if (DesktopPlatform.isMac) {
             // Write the choice onto the app bundle as well as the running Dock tile so Finder,
             // Launchpad and a pinned Dock tile show it after BitChord quits. The default icon
             // needs no bundle write on first launch; later launches only rewrite a custom one
             // so an app update that restores the bundled default picks the choice back up.
-            val persist = appIconApplied || appIcon != DesktopAppIcon.DARK
+            val persist = !appIconApplied || appIcon != DesktopAppIcon.DARK
             appIconApplied = true
-            if (persist) applySelectedDockIcon(persist = true) else applySelectedDockIcon()
-        }
-    }
-    LaunchedEffect(appIcon, visible) {
-        if (DesktopPlatform.isMac) {
-            applySelectedDockIcon()
+            applySelectedDockIconNow(persist = persist)
             // AppKit refreshes the Dock tile after a hide; re-assert our icon once
             // the tile settles so it does not fall back to the bundle's black icon.
             if (!visible) {
                 delay(350)
-                applySelectedDockIcon()
+                applySelectedDockIconNow(persist = false)
             }
         }
     }

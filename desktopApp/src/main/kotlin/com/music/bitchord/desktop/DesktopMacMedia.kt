@@ -147,13 +147,13 @@ internal object DesktopMacMedia {
     }.getOrDefault(ByteArray(0))
 
     /**
-     * Replaces the Dock / app-switcher icon with the selected app icon PNG. When [persist]
-     * is true the custom icon is also written to the .app bundle so Finder, Launchpad and a
-     * pinned Dock tile keep it after BitChord quits.
+     * Replaces the running Dock / app-switcher icon. When [useBundleIcon] is true the exact
+     * persisted `BitChord.icns` is loaded so the running tile matches the quit Dock tile;
+     * otherwise [png] is used as a runtime fallback.
      */
-    fun setApplicationIcon(png: ByteArray, persist: Boolean = false) {
+    fun setApplicationIcon(png: ByteArray, useBundleIcon: Boolean = false) {
         if (!DesktopPlatform.isMac || png.isEmpty() || !available) return
-        runCatching { nativeSetIcon(png, persist) }
+        runCatching { nativeSetIcon(png, useBundleIcon) }
             .onFailure { DesktopTrackLog.log("macOS app icon update failed: ${it.message}") }
     }
 
@@ -227,7 +227,7 @@ internal object DesktopMacMedia {
 
     private external fun nativeStart(): Boolean
     private external fun nativeStop()
-    private external fun nativeSetIcon(png: ByteArray, persist: Boolean)
+    private external fun nativeSetIcon(png: ByteArray, useBundleIcon: Boolean)
     private external fun nativeBundlePath(): String?
     private external fun nativeAccentColors(): IntArray?
     private external fun nativeMacAppearance(): IntArray?

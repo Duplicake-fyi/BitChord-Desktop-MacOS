@@ -61,7 +61,8 @@ sign-in behavior is preserved.
   - closing the red window button hides the window and keeps playback running in the Dock;
     clicking the Dock icon reopens it, while Cmd+Q / Quit exits;
   - choosing an app icon in Settings → Appearance immediately updates the Dock/app-switcher
-    icon (`NSApplication.applicationIconImage`) as well as the window, tray/PiP icon; icon
+    icon (`NSApplication.applicationIconImage`, loaded from the same persisted `.icns` so the
+    running and quit Dock tiles match) as well as the window, tray/PiP icon; icon
     exports use the standard macOS 824/1024 grid margin so the Dock icon matches other apps'
     size; the selected icon is also written as a multi-size `Contents/Resources/BitChord.icns`
     inside the running `.app` bundle (legacy root `Icon`/FinderInfo overrides removed) and the
@@ -124,8 +125,9 @@ sign-in behavior is preserved.
     six hours while BitChord stays open. They only show the update popup; nothing is
     downloaded or installed until the user clicks **Update now**;
   - **Update now** downloads, verifies and prepares the bundled `macos-update.sh` helper
-    while BitChord keeps running. When preparation finishes the primary button changes
-    to **Relaunch**; clicking it saves and exits BitChord so the helper waits for exit,
+    while BitChord keeps running (a single action button and a simple progress/cancel
+    state; failed staging keeps the verified download for retry). When preparation
+    finishes the button changes to **Relaunch**; clicking it saves and exits BitChord so the helper waits for exit,
     mounts the DMG read-only at a private mountpoint, verifies bundle
     identifier/executable/version, copies the single `.app` beside the installed bundle,
     swaps atomically with a rollback copy, launches the new launcher directly with a

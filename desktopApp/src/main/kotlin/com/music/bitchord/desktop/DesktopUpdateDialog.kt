@@ -83,27 +83,42 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
                 modifier = Modifier.size(width = 64.dp, height = 42.dp),
             )
             Spacer(Modifier.height(10.dp))
+            val headline = when (state.phase) {
+                UpdatePhase.RELAUNCH_READY -> "Update installed"
+                UpdatePhase.INSTALLING -> "Relaunching BitChord…"
+                UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.PREPARING -> "Updating BitChord…"
+                else -> "A new version of BitChord is available"
+            }
             Text(
-                "A new version of BitChord is available",
+                headline,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = DesktopForeground,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(6.dp))
+            val explanation = when {
+                manual -> service.installation.format.guidance
+                state.phase == UpdatePhase.RELAUNCH_READY -> "BitChord will close and reopen in the new version."
+                state.phase == UpdatePhase.PREPARING -> "Installing the update. This only takes a moment…"
+                state.phase in setOf(UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING) ->
+                    "Downloading and verifying the update — please keep BitChord open."
+                else -> "Click Update now to download and install it, then relaunch when prompted."
+            }
             Text(
-                if (manual) service.installation.format.guidance else "Update now to download and install the new version, then relaunch when ready.",
+                explanation,
                 style = MaterialTheme.typography.bodySmall,
                 color = DesktopSecondary,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(9.dp))
             Text(
-                "Version ${release.version} is available.",
+                if (state.phase == UpdatePhase.RELAUNCH_READY) "Version ${release.version} is installed."
+                else "Version ${release.version} is available.",
                 style = MaterialTheme.typography.labelSmall,
                 color = DesktopForeground,
                 textAlign = TextAlign.Center,
             )
-            if (state.phase != UpdatePhase.AVAILABLE) {
+            if (state.phase in setOf(UpdatePhase.FAILED, UpdatePhase.CANCELLED, UpdatePhase.CHECKING, UpdatePhase.UP_TO_DATE)) {
                 Spacer(Modifier.height(7.dp))
                 Text(
                     state.error ?: updateStatus(state),
@@ -154,13 +169,7 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DesktopForeground, contentColor = DesktopBackground),
                 ) { Text("Relaunch", style = MaterialTheme.typography.labelLarge) }
-                state.phase == UpdatePhase.PREPARING || state.phase == UpdatePhase.INSTALLING -> Button(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth().height(49.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = DesktopForeground, contentColor = DesktopBackground),
-                ) { Text(if (installing) "Relaunching…" else "Installing update…", style = MaterialTheme.typography.labelLarge) }
+                busy || installing -> Unit
                 state.phase == UpdatePhase.READY -> Button(
                     onClick = {
                         when {
@@ -206,7 +215,7 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
                     onClick = { if (busy) service.cancel() else service.later() },
                     modifier = Modifier.fillMaxWidth().height(49.dp),
                     shape = RoundedCornerShape(14.dp),
-                ) { Text(if (busy) "Cancel" else "Later", color = DesktopForeground) }
+                ) { Text(if (busy) "Cancel" else if (state.phase == UpdatePhase.RELAUNCH_READY) "Later" else "Later", color = DesktopForeground) }
             }
         }
     }

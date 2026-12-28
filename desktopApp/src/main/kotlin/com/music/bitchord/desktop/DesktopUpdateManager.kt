@@ -118,7 +118,16 @@ internal class DesktopUpdateService(
                 throw cancelled
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
-                publish(request, initial.copy(phase = UpdatePhase.FAILED, error = failure.message ?: "Update failed. See updater logs."))
+                val latest = state.value
+                publish(request, initial.copy(
+                    phase = UpdatePhase.FAILED,
+                    release = latest.release ?: initial.release,
+                    received = latest.received,
+                    total = latest.total,
+                    file = latest.file ?: initial.file,
+                    hash = latest.hash ?: initial.hash,
+                    error = failure.message ?: "Update failed. See updater logs.",
+                ))
             }
         }.also { it.start() }
     }
@@ -206,7 +215,8 @@ internal class DesktopUpdateService(
             preparedUpdate = null
             relaunchHandler = null
         }
-        val reuseDownload = current.phase == UpdatePhase.READY && current.file != null && current.hash != null
+        val reuseDownload = current.phase in setOf(UpdatePhase.READY, UpdatePhase.FAILED) &&
+            current.file != null && current.hash != null && Files.isRegularFile(current.file)
         begin(DesktopUpdateState(if (reuseDownload) UpdatePhase.PREPARING else UpdatePhase.DOWNLOADING, release, current.received, current.total, current.file, current.hash)) { request ->
             val (file, hash) = if (reuseDownload) {
                 requireNotNull(current.file) to requireNotNull(current.hash)
