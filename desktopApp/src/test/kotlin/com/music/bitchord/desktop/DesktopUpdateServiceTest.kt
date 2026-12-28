@@ -133,7 +133,10 @@ class DesktopUpdateServiceTest {
             assertTrue(failed.error.orEmpty().contains("automatic fixture"))
             assertEquals(1, prepareCalls, "Automatic flow must download and prepare without user action")
             assertEquals(0, exitCalls)
-            assertTrue(service.dialog.value, "Only a failure during unattended installation should surface the dialog")
+            assertTrue(
+                withTimeout(5000) { service.dialog.first { it } },
+                "Only a failure during unattended installation should surface the dialog",
+            )
         } finally {
             scope.cancel()
             persistence.saveBoolean("updates_auto", savedAuto)
