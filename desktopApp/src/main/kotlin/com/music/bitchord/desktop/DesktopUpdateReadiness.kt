@@ -23,15 +23,26 @@ internal object DesktopUpdateReadiness {
             require(!Files.isSymbolicLink(operation.resolve("request.token")))
             require(Files.size(operation.resolve("request.token")) == 32L && Files.readString(operation.resolve("request.token")) == token) { "Readiness operation does not match." }
             require(environment["BITCHORD_UPDATE_EXPECTED_VERSION"] == version) { "Unexpected application version." }
-            val identity = if (DesktopPlatform.isWindows) {
-                val launcher = Path.of(requireNotNull(System.getProperty("jpackage.app-path"))).toAbsolutePath().normalize()
-                val expected = Path.of(requireNotNull(environment["BITCHORD_UPDATE_EXPECTED_LAUNCHER"])).toAbsolutePath().normalize()
-                require(launcher.toString().equals(expected.toString(), ignoreCase = true)) { "Unexpected relaunched executable." }
-                require('\n' !in launcher.toString() && '\r' !in launcher.toString())
-                val start = ProcessHandle.current().info().startInstant().orElseThrow().toEpochMilli()
-                "start_millis=$start\nlauncher_path=$launcher\n"
-            } else {
-                "start_ticks=${requireNotNull(DesktopUpdateProcess.linuxStartTicks())}\n"
+            val identity = when {
+                DesktopPlatform.isWindows -> {
+                    val launcher = Path.of(requireNotNull(System.getProperty("jpackage.app-path"))).toAbsolutePath().normalize()
+                    val expected = Path.of(requireNotNull(environment["BITCHORD_UPDATE_EXPECTED_LAUNCHER"])).toAbsolutePath().normalize()
+                    require(launcher.toString().equals(expected.toString(), ignoreCase = true)) { "Unexpected relaunched executable." }
+                    require('\n' !in launcher.toString() && '\r' !in launcher.toString())
+                    val start = ProcessHandle.current().info().startInstant().orElseThrow().toEpochMilli()
+                    "start_millis=$start\nlauncher_path=$launcher\n"
+                }
+                DesktopPlatform.isMac -> {
+                    val expected = Path.of(requireNotNull(environment["BITCHORD_UPDATE_EXPECTED_LAUNCHER"])).toAbsolutePath().normalize()
+                    val launcher = System.getProperty("jpackage.app-path")?.let { Path.of(it).toAbsolutePath().normalize() }
+                        ?: ProcessHandle.current().info().command().orElse(null)?.let { Path.of(it).toAbsolutePath().normalize() }
+                        ?: error("Cannot identify relaunched launcher.")
+                    require(launcher == expected) { "Unexpected relaunched launcher." }
+                    require('\n' !in launcher.toString() && '\r' !in launcher.toString())
+                    val start = ProcessHandle.current().info().startInstant().orElseThrow().toEpochMilli()
+                    "start_millis=$start\nlauncher_path=$launcher\n"
+                }
+                else -> "start_ticks=${requireNotNull(DesktopUpdateProcess.linuxStartTicks())}\n"
             }
             temporary = Files.createTempFile(operation, ".ready-", ".tmp")
             Files.writeString(temporary, "token=$token\npid=${ProcessHandle.current().pid()}\n${identity}version=$version\nstate=gui-ready\n")

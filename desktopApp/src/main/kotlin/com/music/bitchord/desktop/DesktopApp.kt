@@ -630,7 +630,6 @@ internal fun BitChordDesktopApp(
         if (!showFirstLaunchWelcome && updater == null) {
             startup.awaitInteractive()
             updater = withContext(Dispatchers.IO) { DesktopUpdateManager.service }
-            updater?.startup()
         }
     }
     var sidebarCollapsed by remember { mutableStateOf(persistence.string("sidebar_collapsed", "false") == "true") }
@@ -6289,7 +6288,7 @@ internal fun BitChordDesktopApp(
                     // before DesktopFrame lets the page receive the pointer
                     // events and makes View update appear unresponsive.
                         updater?.let { service ->
-                            DesktopUpdateDialog(service) {
+                            val updateExitHandler: suspend () -> Unit = {
                                 playbackService.awaitRestored()
                                 val ownQueue = if (DesktopListenTogether.state.value.inParty) null else liveQueue.songs.toList() to liveQueue.index
                                 val savedHistory = history.toList()
@@ -6307,6 +6306,12 @@ internal fun BitChordDesktopApp(
                                 }
                                 exitProcess(0)
                             }
+                            SideEffect { service.setExitHandler(updateExitHandler) }
+                            LaunchedEffect(service) {
+                                service.setExitHandler(updateExitHandler)
+                                service.startup()
+                            }
+                            DesktopUpdateDialog(service, updateExitHandler)
                         }
                     DesktopDacVolumeHudOverlay()
                     DesktopToastHost()

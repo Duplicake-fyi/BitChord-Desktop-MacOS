@@ -98,6 +98,50 @@ class DesktopUpdateServiceTest {
         }
     }
 
+    @Test fun fullyAutomaticUpdateDownloadsAndInvokesPrepareWithoutPromptingFirst() = runBlocking {
+        val dir = Files.createTempDirectory("updater-auto")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val persistence = DesktopPersistence()
+        val savedAuto = persistence.boolean("updates_auto", true)
+        val savedLast = persistence.string("updates_last_success")
+        try {
+            persistence.saveBoolean("updates_auto", true)
+            val setupRelease = release().let { candidate ->
+                val asset = requireNotNull(candidate.asset)
+                candidate.copy(asset = asset.copy(
+                    name = "BitChord-1.8.4-windows-x64-setup.exe",
+                    url = asset.url.replace("-linux-x86_64.AppImage", "-windows-x64-setup.exe"),
+                ))
+            }
+            var prepareCalls = 0
+            var exitCalls = 0
+            val service = DesktopUpdateService(
+                UpdateInstallation(UpdateFormat.WINDOWS_SETUP),
+                discover = { _, _ -> setupRelease },
+                downloader = DesktopUpdateDownloader { ByteArrayInputStream(content) },
+                persistence = persistence,
+                scope = scope,
+                directory = dir,
+                prepare = { _, _, _, _ ->
+                    prepareCalls++
+                    error("automatic fixture preparation failure")
+                },
+            )
+            service.setExitHandler { exitCalls++ }
+            service.startup()
+            val failed = withTimeout(5000) { service.state.first { it.phase == UpdatePhase.FAILED } }
+            assertTrue(failed.error.orEmpty().contains("automatic fixture"))
+            assertEquals(1, prepareCalls, "Automatic flow must download and prepare without user action")
+            assertEquals(0, exitCalls)
+            assertTrue(service.dialog.value, "Only a failure during unattended installation should surface the dialog")
+        } finally {
+            scope.cancel()
+            persistence.saveBoolean("updates_auto", savedAuto)
+            persistence.saveString("updates_last_success", savedLast)
+            dir.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun downloadStateBecomesReadyAndPortableNeverExtractsOrInstalls() = runBlocking {
         val dir=Files.createTempDirectory("updater-state")
         val scope=CoroutineScope(SupervisorJob()+Dispatchers.Default)

@@ -33,7 +33,7 @@ internal fun DesktopSettingsRows.updateSettingsRows(
     row("Current version", version, "release build") {
         DesktopSettingsRow("Current version", subtitle = version)
     }
-    toggle("Automatically check for updates", "Check for new BitChord releases in the background", auto, service::setAuto)
+    toggle("Install updates automatically", "Check, download, verify, and install new releases in the background, then relaunch BitChord", auto, service::setAuto)
     val busy = state.phase in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.INSTALLING)
     row("Check for Updates", "Last successful check", updateStatus(state), "download install stable preview upgrade") {
         val lastCheck = if (checked > 0) {
@@ -41,7 +41,7 @@ internal fun DesktopSettingsRows.updateSettingsRows(
         } else null
         DesktopSettingsRow(
             "Check for Updates", listOfNotNull(updateStatus(state), lastCheck?.let { "Last successful check: $it" }).joinToString("\n"),
-            enabled = !busy, onClick = { service.check() },
+            enabled = !busy, onClick = service::checkNow,
         )
     }
     if (state.release != null) navigationRow("View update", "Download and install the available release") {
@@ -67,7 +67,7 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
 
     val busy = state.phase in setOf(UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.INSTALLING)
     val installing = state.phase == UpdatePhase.INSTALLING
-    val manual = service.installation.format in setOf(UpdateFormat.DEB, UpdateFormat.RPM, UpdateFormat.ARCH, UpdateFormat.MACOS_DMG, UpdateFormat.UNKNOWN)
+    val manual = !service.canAutoInstall
     val dismiss = { if (!installing) service.later() }
 
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 420, popup = true, dismissOnEscape = true) {

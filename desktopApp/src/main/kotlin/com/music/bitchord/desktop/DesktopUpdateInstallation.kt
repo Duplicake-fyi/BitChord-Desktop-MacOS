@@ -15,7 +15,12 @@ internal enum class UpdateFormat(val suffix: String?, val guidance: String) {
     UNKNOWN(null, "Automatic installation is unavailable for this installation. See the release instructions."),
 }
 
-internal data class UpdateInstallation(val format: UpdateFormat, val appImage: Path? = null, val portableRoot: Path? = null) {
+internal data class UpdateInstallation(
+    val format: UpdateFormat,
+    val appImage: Path? = null,
+    val portableRoot: Path? = null,
+    val appBundle: Path? = null,
+) {
     companion object {
         fun detect(): UpdateInstallation {
             val command = System.getProperty("jpackage.app-path")
@@ -27,8 +32,28 @@ internal data class UpdateInstallation(val format: UpdateFormat, val appImage: P
             val owner = if (DesktopPlatform.isLinux && image == null && executable != null) ownerOf(executable) else ""
             val classified = classify(System.getProperty("os.name", ""), System.getProperty("os.arch", ""), image,
                 portable, System.getProperty("bitchord.distribution") == "installed", owner)
-            return if (classified.format == UpdateFormat.WINDOWS_PORTABLE) classified.copy(portableRoot = observedPortableRoot)
-                else classified
+            return when (classified.format) {
+                UpdateFormat.WINDOWS_PORTABLE -> classified.copy(portableRoot = observedPortableRoot)
+                UpdateFormat.MACOS_DMG -> classified.copy(appBundle = macBundleDirectory(executable))
+                else -> classified
+            }
+        }
+
+        /** Resolves the enclosing `.app` bundle of a jpackage launcher for automatic replacement. */
+        internal fun macBundleDirectory(executable: Path?): Path? {
+            var candidate = executable?.toAbsolutePath()?.normalize()
+            repeat(8) {
+                val current = candidate ?: return null
+                if (current.fileName?.toString()?.endsWith(".app", ignoreCase = true) == true) {
+                    val valid = Files.isDirectory(current, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+                        !Files.isSymbolicLink(current) &&
+                        Files.isRegularFile(current.resolve("Contents/Info.plist"), java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+                        Files.isRegularFile(current.resolve("Contents/MacOS/BitChord"), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    return current.takeIf { valid }
+                }
+                candidate = current.parent
+            }
+            return null
         }
 
         internal fun portableRootDirectory(executable: Path?): Path? = executable?.let { path ->

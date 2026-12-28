@@ -111,19 +111,25 @@ sign-in behavior is preserved.
   blocked, the only fallback is manually pasting the `Cookie` header (YouTube Music) or
   `sp_dc` value (Spotify). BitChord no longer scans, decrypts, imports, launches or
   monitors other browsers, and no longer runs a headless Chromium Spotify token fallback.
-- **Updater (check / download / open DMG)**:
+- **Fully automatic updater**:
   - `DesktopUpdateManager.service` is enabled on macOS; it checks the port repository's
     GitHub Releases API (`Duplicake-fyi/BitChord-Desktop-MacOS`), never the upstream
     Windows/Linux updater flow;
   - it matches releases newer than the running version that contain an uploaded
     `BitChord-<version>-macos-arm64.dmg` asset, verifies the published size and SHA-256
-    digest, and caches the download under `~/Library/Caches/BitChord/updates`;
-  - the dialog then offers **Open downloaded DMG** so Finder mounts the verified image
-    and the listener drags BitChord to Applications; BitChord does not replace its own
-    running `.app` bundle or silently relaunch itself;
-  - a fresh check runs at startup and pops up the update prompt whenever a newer
-    release exists (Later dismisses it for the current session only); Settings →
-    About/Updates exposes manual checks, downloads, logs and the release page. The
+    digest, downloads under `~/Library/Caches/BitChord/updates`, verifies again while
+    staging, installs and relaunches without asking;
+  - the bundled `macos-update.sh` helper waits for BitChord to save and exit, mounts the
+    DMG read-only at a private mountpoint, verifies bundle identifier/executable/version,
+    copies the single `.app` beside the installed bundle, swaps atomically with a
+    rollback copy, launches through Launch Services with a readiness token, and removes
+    the backup only after the updated window acknowledges startup. Any verification or
+    mount failure leaves the installed app untouched; a missing acknowledgment keeps
+    the backup and logs `gui-confirmation-pending`;
+  - automatic updates are on by default and run at startup, when re-enabled, and every
+    six hours while BitChord stays open; incompatible or non-writable installations
+    still fall back to the update dialog with the verified DMG. Settings →
+    About/Updates exposes the toggle, manual checks, logs and the release page. The
     repository must be public for unauthenticated GitHub API/release access to work.
 
 ## Disabled / stubbed on macOS
@@ -133,9 +139,6 @@ sign-in behavior is preserved.
 - **Linux/Windows desktop integrations**: MPRIS, StatusNotifierItem, Windows SMTC media
   controls (`DesktopWindowsMedia`), Windows taskbar thumbar buttons, Windows Mica
   backdrop and Windows DPAPI encryption.
-- **Automatic self-replacement on macOS**: the updater verifies and opens the DMG but
-  leaves replacing `/Applications/BitChord.app` to Finder (no privileged helper or
-  silent relaunch).
 - **Keychain for BitChord's own credentials**: tokens use the 0600-file store described
   above rather than macOS Keychain (the login Keychain is only read when importing
   browser cookies).

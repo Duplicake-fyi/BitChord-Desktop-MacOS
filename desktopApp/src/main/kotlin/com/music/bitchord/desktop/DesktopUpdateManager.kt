@@ -5,6 +5,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -26,6 +27,7 @@ internal class DesktopUpdateService(
         else Path.of(System.getProperty("user.home"), ".cache", "bitchord", "updates"),
     private val prepare: (UpdateInstallation, Path, String, String) -> DesktopPreparedUpdate = DesktopUpdateInstaller::prepare,
 ) {
+    private val AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
     val canAutoInstall = DesktopUpdateInstaller.canInstall(installation)
     val state = MutableStateFlow(DesktopUpdateState())
     val dialog = MutableStateFlow(false)
@@ -34,12 +36,39 @@ internal class DesktopUpdateService(
     val channel = MutableStateFlow(DesktopUpdateChecker.Channel.STABLE)
     val lastCheck = MutableStateFlow(persistence.string("updates_last_success").toLongOrNull() ?: 0)
     private var job: Job? = null
+    private var autoLoop: Job? = null
     private var generation = 0L
+    @Volatile private var exitHandler: (suspend () -> Unit)? = null
     private val preferenceWrites = Mutex()
     private val busy get() = state.value.phase in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.INSTALLING)
 
     private fun persist(write: () -> Unit) { scope.launch(Dispatchers.IO) { preferenceWrites.withLock { write() } } }
-    fun setAuto(value: Boolean) { autoCheck.value = value; persist { persistence.saveBoolean("updates_auto", autoCheck.value) } }
+
+    /** Registers the app's save-and-exit action so background updates can install unattended. */
+    fun setExitHandler(handler: suspend () -> Unit) { exitHandler = handler }
+
+    fun setAuto(value: Boolean) {
+        if (autoCheck.value == value) return
+        autoCheck.value = value
+        persist { persistence.saveBoolean("updates_auto", value) }
+        if (value) {
+            startAutoLoop()
+            checkAutomatic(force = true, ignoreThrottle = true)
+        } else {
+            autoLoop?.cancel()
+            autoLoop = null
+        }
+    }
+
+    private fun startAutoLoop() {
+        autoLoop?.cancel()
+        autoLoop = scope.launch {
+            while (isActive && autoCheck.value) {
+                delay(AUTO_CHECK_INTERVAL_MS)
+                if (autoCheck.value) checkAutomatic(force = true, ignoreThrottle = true)
+            }
+        }
+    }
 
     @Synchronized fun setChannel(value: DesktopUpdateChecker.Channel) {
         if (channel.value == value || state.value.phase == UpdatePhase.INSTALLING) return
@@ -58,7 +87,73 @@ internal class DesktopUpdateService(
             runCatching { DesktopUpdateDiagnostics.compactCompletedWindowsOperations() }
                 .onFailure { DesktopTrackLog.log("updater: startup payload cleanup deferred: ${it.javaClass.simpleName}") }
         }
-        if (autoCheck.value) check(ignoreThrottle = true, notify = true)
+        if (autoCheck.value) {
+            checkAutomatic(force = true, ignoreThrottle = true)
+            startAutoLoop()
+        } else {
+            autoLoop?.cancel()
+            autoLoop = null
+        }
+    }
+
+    /** Fully automatic path: check, download, verify, install and relaunch without a prompt. */
+    fun checkNow() {
+        if (autoCheck.value) checkAutomatic(force = true, ignoreThrottle = true)
+        else check(force = true, notify = true)
+    }
+
+    @Synchronized fun checkAutomatic(force: Boolean = true, ignoreThrottle: Boolean = false) {
+        if (busy) return
+        if (!force && !ignoreThrottle && System.currentTimeMillis() - lastCheck.value < AUTO_CHECK_INTERVAL_MS) return
+        check(
+            force = force,
+            ignoreThrottle = ignoreThrottle,
+            notify = !(autoCheck.value && canAutoInstall),
+        )
+        val request = generation
+        scope.launch { continueAutomatic(request) }
+    }
+
+    private suspend fun continueAutomatic(request: Long) {
+        val checked = state.first {
+            request != generation || it.phase in setOf(
+                UpdatePhase.AVAILABLE, UpdatePhase.UP_TO_DATE, UpdatePhase.UNSUPPORTED,
+                UpdatePhase.FAILED, UpdatePhase.CANCELLED,
+            )
+        }
+        if (request != generation || checked.phase == UpdatePhase.UP_TO_DATE ||
+            checked.phase == UpdatePhase.FAILED || checked.phase == UpdatePhase.CANCELLED
+        ) return
+        if (checked.phase == UpdatePhase.UNSUPPORTED) {
+            if (checked.release != null) dialog.value = true
+            return
+        }
+        if (!autoCheck.value || !canAutoInstall || checked.release?.asset == null) {
+            dialog.value = true
+            return
+        }
+        val handler = exitHandler ?: run {
+            dialog.value = true
+            return
+        }
+        download()
+        val downloadRequest = generation
+        val downloaded = state.first {
+            downloadRequest != generation || it.phase in setOf(UpdatePhase.READY, UpdatePhase.FAILED, UpdatePhase.CANCELLED)
+        }
+        if (downloadRequest != generation || downloaded.phase != UpdatePhase.READY ||
+            downloaded.file == null || downloaded.hash == null
+        ) {
+            if (downloadRequest == generation && downloaded.phase == UpdatePhase.FAILED) dialog.value = true
+            return
+        }
+        if (!autoCheck.value) return
+        install(handler)
+        val installRequest = generation
+        val stopped = state.first {
+            installRequest != generation || it.phase == UpdatePhase.FAILED || it.phase == UpdatePhase.CANCELLED
+        }
+        if (installRequest == generation && stopped.phase == UpdatePhase.FAILED) dialog.value = true
     }
 
     /** Serialize filesystem work across cancellation, and fence all publications by operation. */
@@ -105,14 +200,15 @@ internal class DesktopUpdateService(
                 if (request == generation) {
                     lastCheck.value = System.currentTimeMillis()
                     persist { persistence.saveString("updates_last_success", lastCheck.value.toString()) }
+                    // Publish the prompt before the state transition so observers of AVAILABLE
+                    // already see it when automatic installation is unavailable.
+                    // "Later" dismisses this session only and does not suppress the next launch.
+                    if (release != null && notify) dialog.value = true
                     publish(request, DesktopUpdateState(when {
                         release == null -> UpdatePhase.UP_TO_DATE
                         release.asset == null -> UpdatePhase.UNSUPPORTED
                         else -> UpdatePhase.AVAILABLE
                     }, release))
-                    // A newer release is always worth prompting about at startup; "Later"
-                    // dismisses this session only and does not suppress the next launch.
-                    if (release != null && notify) dialog.value = true
                 }
             }
         }

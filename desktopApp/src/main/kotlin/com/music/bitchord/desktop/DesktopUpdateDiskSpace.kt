@@ -22,7 +22,7 @@ internal object DesktopUpdateDiskSpace {
             UpdateFormat.WINDOWS_SETUP -> {
                 Files.createDirectories(downloadDirectory)
                 checkSpace(downloadDirectory, requiredBytes(packageBytes, beforeDownload = true))
-                checkSpace(DesktopUpdateDiagnostics.directory().parent, requiredBytes(packageBytes, beforeDownload = false))
+                checkSpace(DesktopUpdateDiagnostics.directory(mac = DesktopPlatform.isMac).parent, requiredBytes(packageBytes, beforeDownload = false))
             }
             UpdateFormat.WINDOWS_PORTABLE -> {
                 require(packageBytes > 0 && packageBytes <= 4L * GIB) { "Invalid portable ZIP size." }
@@ -30,10 +30,17 @@ internal object DesktopUpdateDiskSpace {
                 checkSpace(downloadDirectory, packageBytes + 256L * 1024 * 1024)
                 // The source ZIP is copied into an operation folder while the
                 // new folder is extracted beside the old portable directory.
-                checkSpace(DesktopUpdateDiagnostics.directory().parent, packageBytes + 256L * 1024 * 1024)
+                checkSpace(DesktopUpdateDiagnostics.directory(mac = DesktopPlatform.isMac).parent, packageBytes + 256L * 1024 * 1024)
                 installation.portableRoot?.parent?.let {
                     checkSpace(it, packageBytes * 3 + 512L * 1024 * 1024)
                 }
+            }
+            UpdateFormat.MACOS_DMG -> {
+                require(packageBytes > 0 && packageBytes <= 4L * GIB) { "Invalid disk image size." }
+                Files.createDirectories(downloadDirectory)
+                checkSpace(downloadDirectory, packageBytes + 512L * 1024 * 1024)
+                checkSpace(DesktopUpdateDiagnostics.directory(mac = DesktopPlatform.isMac).parent, packageBytes + 512L * 1024 * 1024)
+                installation.appBundle?.parent?.let { checkSpace(it, packageBytes * 3 + 512L * 1024 * 1024) }
             }
             else -> Unit
         }
@@ -41,15 +48,21 @@ internal object DesktopUpdateDiskSpace {
 
     fun checkBeforeSetup(installation: UpdateInstallation, source: Path) {
         when (installation.format) {
-            UpdateFormat.WINDOWS_SETUP -> checkSpace(DesktopUpdateDiagnostics.directory().parent,
+            UpdateFormat.WINDOWS_SETUP -> checkSpace(DesktopUpdateDiagnostics.directory(mac = DesktopPlatform.isMac).parent,
                 requiredBytes(Files.size(source), beforeDownload = false))
             UpdateFormat.WINDOWS_PORTABLE -> {
                 val packageBytes = Files.size(source)
                 require(packageBytes > 0 && packageBytes <= 4L * GIB) { "Invalid portable ZIP size." }
-                checkSpace(DesktopUpdateDiagnostics.directory().parent, packageBytes + 256L * 1024 * 1024)
+                checkSpace(DesktopUpdateDiagnostics.directory(mac = DesktopPlatform.isMac).parent, packageBytes + 256L * 1024 * 1024)
                 installation.portableRoot?.parent?.let {
                     checkSpace(it, packageBytes * 3 + 512L * 1024 * 1024)
                 }
+            }
+            UpdateFormat.MACOS_DMG -> {
+                val packageBytes = Files.size(source)
+                require(packageBytes > 0 && packageBytes <= 4L * GIB) { "Invalid disk image size." }
+                checkSpace(DesktopUpdateDiagnostics.directory(mac = DesktopPlatform.isMac).parent, packageBytes + 512L * 1024 * 1024)
+                installation.appBundle?.parent?.let { checkSpace(it, packageBytes * 3 + 512L * 1024 * 1024) }
             }
             else -> Unit
         }
@@ -59,7 +72,7 @@ internal object DesktopUpdateDiskSpace {
         Files.createDirectories(path)
         val available = Files.getFileStore(path).usableSpace
         require(available >= required) {
-            "Not enough free disk space for a safe Windows update: need about ${required / GIB} GiB free on ${path.toAbsolutePath().root} (available ${available / (1024 * 1024)} MiB). Free space and retry."
+            "Not enough free disk space for a safe update: need about ${required / GIB} GiB free on ${path.toAbsolutePath().root} (available ${available / (1024 * 1024)} MiB). Free space and retry."
         }
     }
 }

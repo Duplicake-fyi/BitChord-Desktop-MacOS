@@ -62,7 +62,7 @@ internal object DesktopUpdateDiagnostics {
         }
     }
 
-    fun createOperation(root: Path = directory()): Path {
+    fun createOperation(root: Path = directory(mac = DesktopPlatform.isMac)): Path {
         if (DesktopPlatform.isWindows) {
             val local = System.getenv("LOCALAPPDATA")?.let { runCatching { Path.of(it) }.getOrNull() }
                 ?.takeIf { it.isAbsolute } ?: Path.of(System.getProperty("user.home"), "AppData", "Local")

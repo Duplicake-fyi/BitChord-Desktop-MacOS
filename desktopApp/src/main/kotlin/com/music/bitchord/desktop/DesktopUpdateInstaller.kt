@@ -70,6 +70,15 @@ internal object DesktopUpdateInstaller {
             it.isAbsolute && !Files.isSymbolicLink(it) && Files.isRegularFile(it, NOFOLLOW_LINKS) &&
                 Files.isWritable(it) && Files.isWritable(it.parent) && setsid() != null
         } == true
+        UpdateFormat.MACOS_DMG -> installation.appBundle?.let { bundle ->
+            val parent = bundle.parent
+            val launcher = bundle.resolve("Contents/MacOS/BitChord")
+            bundle.isAbsolute && parent != null && !Files.isSymbolicLink(parent) &&
+                !Files.isSymbolicLink(bundle) && Files.isDirectory(bundle, NOFOLLOW_LINKS) &&
+                Files.isRegularFile(bundle.resolve("Contents/Info.plist"), NOFOLLOW_LINKS) &&
+                Files.isRegularFile(launcher, NOFOLLOW_LINKS) && Files.isExecutable(launcher) &&
+                Files.isWritable(parent) && '\n' !in bundle.toString() && '\r' !in bundle.toString()
+        } == true
         else -> false
     }
 
@@ -87,6 +96,9 @@ internal object DesktopUpdateInstaller {
             DesktopUpdateDiagnostics.log(operation, "stage=preparing installed_version=${DesktopUpdateChecker.currentVersion} target_version=$targetVersion format=${installation.format} parent_pid=${ProcessHandle.current().pid()}")
             if (installation.format in setOf(UpdateFormat.WINDOWS_SETUP, UpdateFormat.WINDOWS_PORTABLE)) {
                 return DesktopWindowsUpdate.prepare(installation, file, verifiedHash, targetVersion, operation, temporary)
+            }
+            if (installation.format == UpdateFormat.MACOS_DMG) {
+                return DesktopMacUpdate.prepare(installation, file, verifiedHash, targetVersion, operation, temporary)
             }
             val current = requireNotNull(installation.appImage).normalize()
             require('\n' !in current.toString() && '\r' !in current.toString()) { "Use manual replacement for a path containing line breaks." }
@@ -128,6 +140,16 @@ internal object DesktopUpdateInstaller {
             UpdateFormat.WINDOWS_SETUP -> bytes.size >= 2 && bytes[0] == 77.toByte() && bytes[1] == 90.toByte()
             UpdateFormat.WINDOWS_PORTABLE -> bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte() &&
                 bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()
+            UpdateFormat.MACOS_DMG -> {
+                val size = Files.size(file)
+                if (size < 512 || size > 4L * 1024 * 1024 * 1024) return@runCatching false
+                // UDIF disk images end in a 512-byte trailer whose first four bytes are "koly".
+                FileChannel.open(file, java.nio.file.StandardOpenOption.READ).use { channel ->
+                    val trailer = java.nio.ByteBuffer.allocate(4)
+                    channel.read(trailer, size - 512)
+                    trailer.array().contentEquals(byteArrayOf(0x6b, 0x6f, 0x6c, 0x79))
+                }
+            }
             else -> false
         }
     }.getOrDefault(false)
