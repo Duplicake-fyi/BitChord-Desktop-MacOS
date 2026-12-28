@@ -1,8 +1,12 @@
 package com.music.bitchord.desktop
 
+import bitchord.desktopapp.generated.resources.Res
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -64,5 +68,75 @@ class DesktopMacMediaTest {
         assertTrue(light.alpha > 0.99f && dark.alpha > 0.99f)
         DesktopMacAppearance.refresh(force = true)
         assertEquals(appearance, DesktopMacAppearance.snapshot)
+    }
+
+    @Test
+    fun nativeSetIconUsesIconServicesRenderedBundleIconAndRefreshesDockTile() {
+        val source = listOf(
+            File("../native/macos-media/BitChordMedia.m"),
+            File("native/macos-media/BitChordMedia.m"),
+        ).firstOrNull { it.isFile }?.readText()
+            ?: error("BitChordMedia.m was not found from ${File(".").absolutePath}")
+        val marker = "Java_com_music_bitchord_desktop_DesktopMacMedia_nativeSetIcon"
+        val start = source.indexOf(marker)
+        assertTrue(start >= 0, "nativeSetIcon must exist in BitChordMedia.m")
+        val nextExport = source.indexOf("JNIEXPORT", start + marker.length)
+        val body = source.substring(start, if (nextExport > start) nextExport else source.length)
+
+        val useBundleBranch = body.substringAfter("if (useBundleIcon == JNI_TRUE)", "")
+        assertTrue(useBundleBranch.isNotEmpty(), "nativeSetIcon must branch on useBundleIcon")
+        assertTrue(
+            useBundleBranch.contains("NSWorkspace sharedWorkspace") &&
+                useBundleBranch.contains("iconForFile:bundlePath"),
+            "useBundleIcon must load the IconServices-rendered bundle icon via NSWorkspace iconForFile:",
+        )
+        assertTrue(
+            useBundleBranch.contains("NSBundle.mainBundle.bundlePath"),
+            "useBundleIcon must resolve the running app bundle path",
+        )
+        assertTrue(
+            useBundleBranch.contains("image.size = NSMakeSize"),
+            "workspace icon must be sized up so AppKit snapshots applicationIconImage at high resolution",
+        )
+        val iconForFile = useBundleBranch.indexOf("iconForFile:")
+        val rawIcns = useBundleBranch.indexOf("initWithContentsOfFile:")
+        assertTrue(
+            rawIcns == -1 || rawIcns > iconForFile,
+            "raw ICNS may only be a fallback after iconForFile:, not the primary bundle icon",
+        )
+        assertFalse(
+            Regex("""applicationIconImage\s*=\s*\[\[NSImage alloc\]\s*initWithContentsOfFile:""")
+                .containsMatchIn(body),
+            "applicationIconImage must not be assigned the raw ICNS directly",
+        )
+        assertTrue(
+            body.contains("applicationIconImage = image"),
+            "nativeSetIcon must assign the resolved image to applicationIconImage",
+        )
+        val dockDisplay = body.indexOf("dockTile display")
+        assertTrue(dockDisplay >= 0, "nativeSetIcon must call dockTile display to refresh the running tile")
+        assertTrue(
+            dockDisplay > body.indexOf("applicationIconImage = image"),
+            "dockTile display must run after assigning applicationIconImage",
+        )
+        assertTrue(
+            body.contains("initWithData:data"),
+            "useBundleIcon=false must keep the raw PNG fallback",
+        )
+        assertTrue(
+            dockDisplay > body.indexOf("initWithData:data"),
+            "dockTile display must also run for the raw PNG fallback path",
+        )
+    }
+
+    @Test
+    fun settingApplicationIconWithBundleIconDoesNotCrash() = runBlocking {
+        if (!DesktopPlatform.isMac) return@runBlocking
+        install()
+        assertTrue(DesktopMacMedia.isActive, "The macOS media bridge should load from the jar")
+        val png = Res.readBytes(DesktopAppIcon.DARK.pngPath)
+        DesktopMacMedia.setApplicationIcon(png, useBundleIcon = true)
+        DesktopMacMedia.setApplicationIcon(png, useBundleIcon = false)
+        Thread.sleep(250)
     }
 }

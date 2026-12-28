@@ -147,9 +147,9 @@ internal object DesktopMacMedia {
     }.getOrDefault(ByteArray(0))
 
     /**
-     * Replaces the running Dock / app-switcher icon. When [useBundleIcon] is true the exact
-     * persisted `BitChord.icns` is loaded so the running tile matches the quit Dock tile;
-     * otherwise [png] is used as a runtime fallback.
+     * Replaces the running Dock / app-switcher icon. When [useBundleIcon] is true the
+     * IconServices-rendered bundle icon is loaded so the running tile matches the quit Dock
+     * tile (including system styling); otherwise [png] is used as a runtime fallback.
      */
     fun setApplicationIcon(png: ByteArray, useBundleIcon: Boolean = false) {
         if (!DesktopPlatform.isMac || png.isEmpty() || !available) return

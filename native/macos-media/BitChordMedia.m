@@ -239,17 +239,30 @@ JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeSet
     dispatch_async(dispatch_get_main_queue(), ^{
         NSImage *image = nil;
         if (useBundleIcon == JNI_TRUE) {
-            // Prefer the exact persisted .icns so the running Dock tile is identical to the
-            // bundle icon macOS shows after BitChord quits (including system icon styling).
+            // Use the IconServices-rendered bundle icon rather than the raw .icns. The Dock
+            // renders the bundle icon through IconServices (including Liquid Glass styling),
+            // so assigning the raw ICNS bypasses that styling and makes the running tile look
+            // smaller/inset than the quit tile. Clearing applicationIconImage alone does not
+            // refresh the Dock's cached bundle icon, so assign the workspace icon and ask the
+            // Dock tile to redraw.
             NSString *bundlePath = NSBundle.mainBundle.bundlePath;
-            if (bundlePath.length > 0) {
-                NSString *icnsPath = [bundlePath stringByAppendingPathComponent:@"Contents/Resources/BitChord.icns"];
-                image = [[NSImage alloc] initWithContentsOfFile:icnsPath];
+            if (bundlePath.length > 0 && [bundlePath.pathExtension caseInsensitiveCompare:@"app"] == NSOrderedSame) {
+                image = [[NSWorkspace sharedWorkspace] iconForFile:bundlePath];
+                if (image != nil) {
+                    // iconForFile: returns a 32pt icon; AppKit snapshots applicationIconImage at
+                    // its logical size, so size it up to keep the Dock tile crisp on Retina.
+                    image.size = NSMakeSize(256.0, 256.0);
+                } else {
+                    NSString *icnsPath = [bundlePath stringByAppendingPathComponent:@"Contents/Resources/BitChord.icns"];
+                    image = [[NSImage alloc] initWithContentsOfFile:icnsPath];
+                }
             }
         }
         if (image == nil) image = [[NSImage alloc] initWithData:data];
         if (image == nil) return;
-        NSApplication.sharedApplication.applicationIconImage = image;
+        NSApplication *app = NSApplication.sharedApplication;
+        app.applicationIconImage = image;
+        [app.dockTile display];
     });
 }
 

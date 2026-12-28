@@ -61,8 +61,9 @@ sign-in behavior is preserved.
   - closing the red window button hides the window and keeps playback running in the Dock;
     clicking the Dock icon reopens it, while Cmd+Q / Quit exits;
   - choosing an app icon in Settings → Appearance immediately updates the Dock/app-switcher
-    icon (`NSApplication.applicationIconImage`, loaded from the same persisted `.icns` so the
-    running and quit Dock tiles match) as well as the window, tray/PiP icon; icon
+    icon (`NSApplication.applicationIconImage`, loaded via `NSWorkspace.iconForFile:` from the
+    bundle so IconServices renders the running and quit Dock tiles identically) as well as the
+    window, tray/PiP icon; icon
     exports use the standard macOS 824/1024 grid margin so the Dock icon matches other apps'
     size; the selected icon is also written as a multi-size `Contents/Resources/BitChord.icns`
     inside the running `.app` bundle (legacy root `Icon`/FinderInfo overrides removed) and the
