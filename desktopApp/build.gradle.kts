@@ -852,7 +852,11 @@ compose.desktop {
                 )
             }
             packageName = "BitChord"
-            packageVersion = nativePackageVersion
+            // macOS keeps the public version (for example 1.11.8) in Info.plist. The native
+            // build-counter suffix is only needed by Windows MSI installer upgrades; leaving it
+            // on macOS also broke the updater's bundle-version check across releases.
+            val macPackageVersion = appVersion.takeIf { it.matches(Regex("[0-9]+(\\.[0-9]+){2}")) }
+            packageVersion = if (targetOs == "macos" && macPackageVersion != null) macPackageVersion else nativePackageVersion
             description = if (targetOs == "windows") "BitChord" else "Aesthetic YouTube Music client"
             vendor = "BitChord contributors"
             copyright = "Copyright © 2026 BitChord contributors"

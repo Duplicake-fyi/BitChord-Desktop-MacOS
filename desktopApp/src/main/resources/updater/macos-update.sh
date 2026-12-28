@@ -135,11 +135,24 @@ identifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$source_app
 [ "$identifier" = "com.music.bitchord.desktop" ] || finish 'disk-image-bundle-identifier-mismatch; no files changed' 1
 exe_name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$source_app/Contents/Info.plist" 2>/dev/null || :)
 [ "$exe_name" = "BitChord" ] || finish 'disk-image-executable-mismatch; no files changed' 1
+# The public app version lives in BitChord.cfg (-Dbitchord.version=). CFBundleShortVersionString
+# comes from the native package version and can include a build counter (for example 1.11.1032),
+# so prefer the launcher config and accept the bundle version only as a fallback.
+cfg="$source_app/Contents/app/BitChord.cfg"
+public_version=""
+if regular "$cfg"; then
+    public_version=$(sed -n 's/.*-Dbitchord\.version=\([^[:space:]]*\).*/\1/p' "$cfg" 2>/dev/null | head -n 1)
+fi
 native_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$source_app/Contents/Info.plist" 2>/dev/null || :)
-case "$native_version" in
-    "$version"|"$version".*) ;;
-    *) finish "disk-image-version-mismatch expected=$version actual=$native_version; no files changed" 1 ;;
-esac
+if [ -n "$public_version" ]; then
+    [ "$public_version" = "$version" ] ||
+        finish "disk-image-version-mismatch expected=$version actual=$public_version; no files changed" 1
+else
+    case "$native_version" in
+        "$version"|"$version".*) ;;
+        *) finish "disk-image-version-mismatch expected=$version actual=$native_version; no files changed" 1 ;;
+    esac
+fi
 /usr/bin/ditto "$source_app" "$staging" || finish 'staging-copy-failed; no files changed' 1
 [ "$(stat -f '%u' "$staging" 2>/dev/null || :)" = "$(id -u)" ] || finish 'insecure-staging-ownership; no files changed' 1
 directory "$staging" && regular "$staging/Contents/Info.plist" && [ -x "$staging/Contents/MacOS/BitChord" ] ||
@@ -149,7 +162,7 @@ copied_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$staging/Con
 detach_image
 [ "$mounted" -eq 0 ] || finish 'disk-image-detach-failed; no files changed' 1
 /bin/sync
-log "staging-verified path=$staging version=$native_version"
+log "staging-verified path=$staging version=$version native_version=$native_version"
 
 progress 'replacing-app-bundle'
 mv "$current" "$backup" || finish 'backup-move-failed; no files changed' 1

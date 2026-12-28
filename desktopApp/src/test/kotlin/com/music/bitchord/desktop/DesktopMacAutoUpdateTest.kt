@@ -12,9 +12,18 @@ import kotlin.test.assertTrue
 
 class DesktopMacAutoUpdateTest {
 
-    private fun appBundle(root: Path, identifier: String, version: String, marker: String, markerContent: String): Path {
+    private fun appBundle(
+        root: Path,
+        identifier: String,
+        version: String,
+        marker: String,
+        markerContent: String,
+        publicVersion: String = if (version.count { it == '.' } >= 3) version.substringBeforeLast('.') else version,
+    ): Path {
         val app = Files.createDirectories(root.resolve("BitChord.app"))
         val macos = Files.createDirectories(app.resolve("Contents/MacOS"))
+        val appConfig = Files.createDirectories(app.resolve("Contents/app")).resolve("BitChord.cfg")
+        Files.writeString(appConfig, "java-options=-Dbitchord.version=$publicVersion\n")
         Files.writeString(app.resolve("Contents/Info.plist"), """
             <?xml version="1.0" encoding="UTF-8"?>
             <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -61,7 +70,7 @@ class DesktopMacAutoUpdateTest {
             val apps = Files.createDirectories(root.resolve("apps"))
             val current = appBundle(apps, "com.music.bitchord.desktop", "1.11.2.1", "old.txt", "old")
             val sourceRoot = Files.createDirectories(root.resolve("source"))
-            appBundle(sourceRoot, "com.music.bitchord.desktop", "1.11.3.9", "new.txt", "new")
+            appBundle(sourceRoot, "com.music.bitchord.desktop", "1.11.1032", "new.txt", "new", publicVersion = "1.11.3")
             val operation = Files.createDirectory(root.resolve("operation"))
             val dmg = operation.resolve("payload/verified.dmg")
             createDmg(sourceRoot, dmg)
