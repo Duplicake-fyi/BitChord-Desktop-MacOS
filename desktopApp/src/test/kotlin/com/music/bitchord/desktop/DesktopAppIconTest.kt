@@ -78,6 +78,27 @@ class DesktopAppIconTest {
         }
     }
 
+    @Test fun appIconPickerLivesInAppearanceAndEveryDockPngExists() = runBlocking {
+        val source = File("src/main/kotlin/com/music/bitchord/desktop/DesktopSettingsScreen.kt")
+        if (source.isFile) {
+            val text = source.readText()
+            val appearance = text.indexOf("sections.section(APPEARANCE)")
+            val performance = text.indexOf("sections.section(PERFORMANCE)")
+            val picker = text.indexOf("DesktopAppIconPicker()")
+            assertTrue(appearance >= 0 && performance > appearance, "Appearance and Performance sections must exist")
+            assertTrue(
+                picker in appearance until performance,
+                "The app icon picker must be shown in Appearance, not Miscellaneous",
+            )
+        }
+        for (icon in DesktopAppIcon.entries) {
+            assertTrue(
+                Res.readBytes(icon.pngPath).isNotEmpty(),
+                "${icon.name} must have a bundled macOS Dock PNG at ${icon.pngPath}",
+            )
+        }
+    }
+
     @Test fun missingOrUnknownPreferenceUsesDark() {
         val preferences = Preferences.userRoot().node("com.music.bitchord.desktop.test.icons_${UUID.randomUUID()}")
         try {

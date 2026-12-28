@@ -146,11 +146,38 @@ internal object DesktopMacMedia {
         }
     }.getOrDefault(ByteArray(0))
 
-    /** Replaces the Dock / app-switcher icon with the selected app icon PNG. */
-    fun setApplicationIcon(png: ByteArray) {
+    /**
+     * Replaces the Dock / app-switcher icon with the selected app icon PNG. When [persist]
+     * is true the custom icon is also written to the .app bundle so Finder, Launchpad and a
+     * pinned Dock tile keep it after BitChord quits.
+     */
+    fun setApplicationIcon(png: ByteArray, persist: Boolean = false) {
         if (!DesktopPlatform.isMac || png.isEmpty() || !available) return
-        runCatching { nativeSetIcon(png) }
+        runCatching { nativeSetIcon(png, persist) }
             .onFailure { DesktopTrackLog.log("macOS app icon update failed: ${it.message}") }
+    }
+
+    /**
+     * System accent colour resolved by AppKit for light and dark appearances. Unlike the
+     * `defaults` fallback this follows the exact shades macOS uses for controls and follows
+     * multicolour/accent changes immediately.
+     */
+    internal fun systemAccentColors(): DesktopSystemAccentColors? {
+        if (!DesktopPlatform.isMac || !available) return null
+        val packed = runCatching { nativeAccentColors() }.getOrNull() ?: return null
+        if (packed.size < 2) return null
+        val light = androidx.compose.ui.graphics.Color(packed[0])
+        val dark = androidx.compose.ui.graphics.Color(packed[1])
+        return DesktopSystemAccentColors(base = dark, light = light, dark = dark)
+    }
+
+    /**
+     * Raw macOS accessibility flags and Liquid Glass tint preference:
+     * `[flags, glassTintMilli, glassTintOverride]`. Null when the native bridge is unavailable.
+     */
+    internal fun macAppearanceSnapshot(): IntArray? {
+        if (!DesktopPlatform.isMac || !available) return null
+        return runCatching { nativeMacAppearance() }.getOrNull()
     }
 
     /** Moves the native traffic lights down so they sit at [centerFromTop] points from the window top. */
@@ -191,7 +218,9 @@ internal object DesktopMacMedia {
 
     private external fun nativeStart(): Boolean
     private external fun nativeStop()
-    private external fun nativeSetIcon(png: ByteArray)
+    private external fun nativeSetIcon(png: ByteArray, persist: Boolean)
+    private external fun nativeAccentColors(): IntArray?
+    private external fun nativeMacAppearance(): IntArray?
     private external fun nativeTitleBarMetrics(): FloatArray?
     private external fun nativeAnchorTrafficLights(centerFromTop: Float)
     private external fun nativeUpdate(

@@ -75,7 +75,7 @@ internal fun DesktopSidePanelColumn(
                 shape = RectangleShape,
                 area = DesktopBlurArea.SIDE_PANELS,
                 blurRadiusDp = 18f,
-                surfaceOpacity = if (DesktopTheme.isDark) 0.62f else 0.76f,
+                surfaceOpacity = if (DesktopTheme.isDark) 0.48f else 0.62f,
                 useLens = false,
                 highlight = null,
                 shadow = null,

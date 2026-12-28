@@ -36,7 +36,9 @@ internal object DesktopTheme {
     private var systemDark: Boolean by mutableStateOf(mode == DesktopThemeMode.SYSTEM && DesktopSystemTheme.isDark())
 
     /** Whether switches, primary buttons, and nav highlights follow the OS accent color. */
-    var useSystemAccent: Boolean by mutableStateOf(DesktopPersistence().boolean(KEY_USE_SYSTEM_ACCENT, false))
+    var useSystemAccent: Boolean by mutableStateOf(
+        resolveInitialUseSystemAccent(DesktopPersistence()),
+    )
         private set
 
     var systemAccentColors: DesktopSystemAccentColors? by mutableStateOf(
@@ -47,7 +49,14 @@ internal object DesktopTheme {
     val systemAccent: Color? get() = systemAccentColors?.base
 
     // Trigger the initial appearance read outside the Swing render path.
-    fun initialize() = Unit
+    fun initialize() {
+        if (DesktopPlatform.isMac) {
+            DesktopMacAppearance.refresh(force = true)
+            if (useSystemAccent) {
+                updateSystemAccentColors(DesktopSystemTheme.accentColors())
+            }
+        }
+    }
 
     /** Saved independently of the system/light/dark choice; defaults to classic dark. */
     var pitchBlack: Boolean by mutableStateOf(DesktopPersistence().boolean(KEY_PITCH_BLACK, false))
@@ -104,6 +113,17 @@ internal object DesktopTheme {
         DesktopThemeMode.SYSTEM -> osDark
         DesktopThemeMode.LIGHT -> false
         DesktopThemeMode.DARK -> true
+    }
+
+    /**
+     * macOS apps conventionally follow the system accent colour for controls and sidebar
+     * icons, so BitChord follows it by default there. An explicit saved choice (including
+     * turning the toggle off) always wins.
+     */
+    internal fun resolveInitialUseSystemAccent(persistence: DesktopPersistence): Boolean {
+        val stored = persistence.preferences.get(KEY_USE_SYSTEM_ACCENT, null)
+        if (stored != null) return stored.equals("true", ignoreCase = true)
+        return DesktopPlatform.isMac
     }
 
     /** Called from the main Compose window after sampling the OS on a worker dispatcher. */

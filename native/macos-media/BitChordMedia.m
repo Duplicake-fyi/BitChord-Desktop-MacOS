@@ -13,6 +13,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import <jni.h>
 #import <dispatch/dispatch.h>
+#import <math.h>
 
 static JavaVM *g_vm = NULL;
 static jobject g_class = NULL;
@@ -224,7 +225,8 @@ JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeUpd
 JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeSetIcon(
     JNIEnv *env,
     jobject thiz,
-    jbyteArray png
+    jbyteArray png,
+    jboolean persist
 ) {
     (void)thiz;
     if (png == NULL) return;
@@ -236,8 +238,112 @@ JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeSet
     (*env)->ReleaseByteArrayElements(env, png, bytes, JNI_ABORT);
     dispatch_async(dispatch_get_main_queue(), ^{
         NSImage *image = [[NSImage alloc] initWithData:data];
-        if (image != nil) NSApplication.sharedApplication.applicationIconImage = image;
+        if (image == nil) return;
+        // Replaces the running Dock / app-switcher tile immediately.
+        NSApplication.sharedApplication.applicationIconImage = image;
+        if (persist == JNI_TRUE) {
+            // Persist the custom icon on the .app bundle so Finder, Launchpad and a pinned
+            // Dock tile keep it after BitChord quits. Read-only installs (for example a
+            // mounted DMG) simply keep the runtime icon and retry on the next launch.
+            NSString *bundlePath = NSBundle.mainBundle.bundlePath;
+            if (bundlePath.length > 0 && [bundlePath.pathExtension isEqualToString:@"app"]) {
+                BOOL ok = [[NSWorkspace sharedWorkspace] setIcon:image forFile:bundlePath options:0];
+                if (!ok) {
+                    NSLog(@"BitChord: could not persist Dock icon at %@", bundlePath);
+                }
+            }
+        }
     });
+}
+
+// Returns [lightAccentArgb, darkAccentArgb] resolved from AppKit's controlAccentColor
+// under the Aqua and Dark Aqua appearances. Null when AppKit cannot supply a colour.
+JNIEXPORT jintArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeAccentColors(
+    JNIEnv *env,
+    jobject thiz
+) {
+    (void)thiz;
+    CGFloat light[3] = {0.0, 0.0, 0.0};
+    CGFloat dark[3] = {0.0, 0.0, 0.0};
+    __block BOOL lightOk = NO;
+    __block BOOL darkOk = NO;
+    void (^readAccent)(NSAppearanceName, CGFloat *, BOOL *) = ^(NSAppearanceName name, CGFloat *out, BOOL *ok) {
+        NSAppearance *appearance = [NSAppearance appearanceNamed:name];
+        if (appearance == nil) return;
+        [appearance performAsCurrentDrawingAppearance:^{
+            NSColor *color = [NSColor controlAccentColor];
+            if (color == nil) return;
+            NSColor *srgb = [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+            if (srgb == nil) return;
+            CGFloat r = srgb.redComponent;
+            CGFloat g = srgb.greenComponent;
+            CGFloat b = srgb.blueComponent;
+            if (!isfinite(r) || !isfinite(g) || !isfinite(b)) return;
+            out[0] = fmin(fmax(r, 0.0), 1.0);
+            out[1] = fmin(fmax(g, 0.0), 1.0);
+            out[2] = fmin(fmax(b, 0.0), 1.0);
+            *ok = YES;
+        }];
+    };
+    readAccent(NSAppearanceNameAqua, light, &lightOk);
+    readAccent(NSAppearanceNameDarkAqua, dark, &darkOk);
+    if (!lightOk && !darkOk) return NULL;
+    if (!lightOk) { light[0] = dark[0]; light[1] = dark[1]; light[2] = dark[2]; }
+    if (!darkOk) { dark[0] = light[0]; dark[1] = light[1]; dark[2] = light[2]; }
+    jint packed[2];
+    packed[0] = (jint)(0xFF000000u |
+        ((jint)lround(light[0] * 255.0) << 16) |
+        ((jint)lround(light[1] * 255.0) << 8) |
+        (jint)lround(light[2] * 255.0));
+    packed[1] = (jint)(0xFF000000u |
+        ((jint)lround(dark[0] * 255.0) << 16) |
+        ((jint)lround(dark[1] * 255.0) << 8) |
+        (jint)lround(dark[2] * 255.0));
+    jintArray result = (*env)->NewIntArray(env, 2);
+    if (result == NULL) return NULL;
+    (*env)->SetIntArrayRegion(env, result, 0, 2, packed);
+    return result;
+}
+
+// Returns [flags, glassTintMilli, glassTintOverride].
+// flags: 1 reduce transparency, 2 increase contrast, 4 reduce motion,
+//        8 differentiate without colour.
+// glassTintMilli: 0..1000 from NSGlassTintAmount, or -1 when unset.
+// glassTintOverride: 1 tinted, 0 clear, -1 unset (NSGlassDiffusionSetting /
+//        NSLiquidGlassSetting on macOS 26, NSGlassTintAmount on macOS 27).
+JNIEXPORT jintArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeMacAppearance(
+    JNIEnv *env,
+    jobject thiz
+) {
+    (void)thiz;
+    jint flags = 0;
+    NSWorkspace *workspace = [NSWorkspace sharedWorkspace];
+    if (workspace.accessibilityDisplayShouldReduceTransparency) flags |= 1;
+    if (workspace.accessibilityDisplayShouldIncreaseContrast) flags |= 2;
+    if (workspace.accessibilityDisplayShouldReduceMotion) flags |= 4;
+    if (workspace.accessibilityDisplayShouldDifferentiateWithoutColor) flags |= 8;
+
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    jint tintMilli = -1;
+    id tintObject = [defaults objectForKey:@"NSGlassTintAmount"];
+    if (tintObject != nil) {
+        double amount = [defaults doubleForKey:@"NSGlassTintAmount"];
+        if (amount >= 0.0 && amount <= 1.0) {
+            tintMilli = (jint)lround(amount * 1000.0);
+        }
+    }
+    jint overrideCode = -1;
+    id diffusion = [defaults objectForKey:@"NSGlassDiffusionSetting"];
+    id liquid = [defaults objectForKey:@"NSLiquidGlassSetting"];
+    id glassSetting = diffusion != nil ? diffusion : liquid;
+    if (glassSetting != nil && [glassSetting respondsToSelector:@selector(boolValue)]) {
+        overrideCode = [glassSetting boolValue] ? 1 : 0;
+    }
+    jint values[3] = { flags, tintMilli, overrideCode };
+    jintArray result = (*env)->NewIntArray(env, 3);
+    if (result == NULL) return NULL;
+    (*env)->SetIntArrayRegion(env, result, 0, 3, values);
+    return result;
 }
 
 // Returns [bandHeightPx, leadingEdgeMaxXPx, centerFromTopPx] in AWT logical points.

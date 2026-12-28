@@ -3,6 +3,7 @@ package com.music.bitchord.desktop
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class DesktopMacMediaTest {
@@ -48,5 +49,20 @@ class DesktopMacMediaTest {
         install()
         DesktopMacMedia.publish(DesktopPlaybackState())
         if (DesktopPlatform.isMac) assertTrue(DesktopMacMedia.isActive, "The macOS media bridge should load from the jar")
+    }
+
+    @Test
+    fun macOSAppearanceAndAccentBridgeQueriesReturnPlausibleValues() {
+        if (!DesktopPlatform.isMac) return
+        val rawAppearance = assertNotNull(DesktopMacMedia.macAppearanceSnapshot())
+        assertEquals(3, rawAppearance.size)
+        val appearance = parseMacAppearanceSnapshot(rawAppearance)
+        assertTrue(appearance.glassTintAmount in 0f..1f)
+        val accents = assertNotNull(DesktopMacMedia.systemAccentColors())
+        val light = assertNotNull(accents.light)
+        val dark = assertNotNull(accents.dark)
+        assertTrue(light.alpha > 0.99f && dark.alpha > 0.99f)
+        DesktopMacAppearance.refresh(force = true)
+        assertEquals(appearance, DesktopMacAppearance.snapshot)
     }
 }

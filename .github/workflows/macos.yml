@@ -66,6 +66,11 @@ jobs:
             --tests 'com.music.bitchord.desktop.DesktopAppIconTest' \
             --tests 'com.music.bitchord.desktop.DesktopMacMediaTest' \
             --tests 'com.music.bitchord.desktop.DesktopMacPortTest' \
+            --tests 'com.music.bitchord.desktop.DesktopMacAppearanceTest' \
+            --tests 'com.music.bitchord.desktop.DesktopSystemAccentTest' \
+            --tests 'com.music.bitchord.desktop.DesktopThemeTest' \
+            --tests 'com.music.bitchord.desktop.DesktopLiquidGlassShaderTest' \
+            --tests 'com.music.bitchord.desktop.DesktopFloatingSidebarGlassTest' \
             --tests 'com.music.bitchord.desktop.DesktopBrowserCookiesTest' \
             --tests 'com.music.bitchord.desktop.DesktopShortcutsTest' \
             --tests 'com.music.bitchord.desktop.DesktopWindowModeTest' \

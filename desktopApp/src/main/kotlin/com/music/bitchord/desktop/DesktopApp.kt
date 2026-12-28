@@ -7940,8 +7940,9 @@ internal fun resolveDesktopSidebarNavAccent(
     baseAccent: Color,
     pageBackdropColor: Color?,
     isDarkTheme: Boolean,
+    keepBaseAccent: Boolean = false,
 ): Color {
-    if (pageBackdropColor == null) return baseAccent
+    if (keepBaseAccent || pageBackdropColor == null) return baseAccent
     val hsl = FloatArray(3).also {
         com.music.bitchord.ui.graphics.ColorUtils.colorToHSL(pageBackdropColor.toArgb(), it)
     }
@@ -8063,9 +8064,9 @@ private fun DesktopSidebar(
                 shape = RectangleShape,
                 area = DesktopBlurArea.APP_CHROME,
                 blurRadiusDp = 48f,
-                surfaceOpacity = if (DesktopTheme.isDark) 0.44f else 0.64f,
-                saturation = 1.12f,
-                contrast = 0.86f,
+                surfaceOpacity = if (DesktopTheme.isDark) 0.32f else 0.50f,
+                saturation = 1.18f,
+                contrast = 0.88f,
                 brightness = if (DesktopTheme.isDark) -0.03f else 0f,
                 useLens = false,
                 highlight = null,
@@ -8099,9 +8100,9 @@ private fun DesktopSidebar(
                 shape = RectangleShape,
                 area = DesktopBlurArea.APP_CHROME,
                 blurRadiusDp = 140f,
-                surfaceOpacity = if (DesktopTheme.isDark) 0.46f else 0.66f,
-                saturation = 1.12f,
-                contrast = 0.80f,
+                surfaceOpacity = if (DesktopTheme.isDark) 0.36f else 0.54f,
+                saturation = 1.18f,
+                contrast = 0.84f,
                 brightness = if (DesktopTheme.isDark) -0.03f else 0f,
                 useLens = false,
                 highlight = null,
@@ -8859,9 +8860,15 @@ private fun DesktopSidebarItem(
 ) {
     val navShape = RoundedCornerShape(7.dp)
     val isDark = DesktopTheme.isDark
-    val targetSidebarIconAccent = resolveDesktopSidebarNavAccent(
-        baseAccent = DesktopTheme.palette.navAccent,
-        pageBackdropColor = LocalDesktopArtistAccentColor.current,
+    val systemAccentActive = DesktopTheme.useSystemAccent && DesktopTheme.systemAccent != null
+    val targetSidebarIconAccent = resolveDesktopAccentContrast(
+        accent = resolveDesktopSidebarNavAccent(
+            baseAccent = DesktopTheme.palette.navAccent,
+            pageBackdropColor = LocalDesktopArtistAccentColor.current,
+            isDarkTheme = isDark,
+            keepBaseAccent = systemAccentActive,
+        ),
+        background = DesktopTheme.palette.sidebarSurface,
         isDarkTheme = isDark,
     )
     val sidebarIconAccent by animateColorAsState(
@@ -9059,9 +9066,14 @@ private fun DesktopFloatingNavigation(
         color = Color.Transparent,
         tonalElevation = 0.dp,
     ) {
-        val targetNavAccent = resolveDesktopSidebarNavAccent(
-            baseAccent = DesktopTheme.palette.navAccent,
-            pageBackdropColor = LocalDesktopArtistAccentColor.current,
+        val targetNavAccent = resolveDesktopAccentContrast(
+            accent = resolveDesktopSidebarNavAccent(
+                baseAccent = DesktopTheme.palette.navAccent,
+                pageBackdropColor = LocalDesktopArtistAccentColor.current,
+                isDarkTheme = DesktopTheme.isDark,
+                keepBaseAccent = DesktopTheme.useSystemAccent && DesktopTheme.systemAccent != null,
+            ),
+            background = DesktopTheme.palette.barGlass,
             isDarkTheme = DesktopTheme.isDark,
         )
         val navAccent by animateColorAsState(
@@ -13184,7 +13196,7 @@ internal fun Modifier.desktopBarGlass(
             shape = shape,
             area = area,
             blurRadiusDp = 8f,
-            surfaceOpacity = if (DesktopTheme.isDark) 0.40f else 0.48f,
+            surfaceOpacity = if (DesktopTheme.isDark) 0.30f else 0.40f,
             lensMaxDp = 48f,
             fallbackColor = DesktopBarGlass,
         )
@@ -13237,7 +13249,7 @@ internal fun Modifier.desktopDialogGlass(
                 shape = shape,
                 area = area,
                 blurRadiusDp = 12f,
-                surfaceOpacity = if (isDark) 0.44f else 0.64f,
+                surfaceOpacity = if (isDark) 0.36f else 0.54f,
                 lensMaxDp = 24f,
                 fallbackColor = DesktopBarGlass,
                 backdropScrim = scrim,
@@ -13293,7 +13305,7 @@ internal fun Modifier.desktopMenuGlass(shape: Shape): Modifier {
             shape = shape,
             area = DesktopBlurArea.MENUS_POPUPS,
             blurRadiusDp = 12f,
-            surfaceOpacity = if (DesktopTheme.isDark) 0.48f else 0.58f,
+            surfaceOpacity = if (DesktopTheme.isDark) 0.38f else 0.50f,
             lensMaxDp = 32f,
             fallbackColor = DesktopBarGlass,
             frostedFallbackAlpha = DesktopMenuGlassStyle.TINT_ALPHA,
@@ -13394,7 +13406,7 @@ internal fun Modifier.desktopFrosted(
     scrim: Color = Color.Transparent,
 ): Modifier {
     val haze = LocalDesktopHaze.current
-    if (haze == null || !allowBlur) {
+    if (haze == null || !allowBlur || DesktopMacAppearance.snapshot.reduceTransparency) {
         return this.background(edge.dissolve(opaque, fade) ?: SolidColor(opaque))
     }
     val dissolve = edge.dissolve(DesktopTheme.palette.chromeSurface, fade)

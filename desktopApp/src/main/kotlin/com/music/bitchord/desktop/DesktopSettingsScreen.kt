@@ -898,6 +898,24 @@ internal fun DesktopSettingsScreen(
             useOldFullscreenControls,
             DesktopAppearanceSettings::setUseOldFullscreenControls,
         )
+        val iconTitle = DesktopStrings["d_app_icon", "App icon"]
+        val iconSubtitle = DesktopStrings[
+            "d_app_icon_subtitle",
+            "Change the window, Dock, taskbar, and tray icon. Your choice is saved independently of the theme.",
+        ]
+        row(iconTitle, iconSubtitle, "launcher dock window tray app icon", icon = true) {
+            DesktopSettingsControl(iconTitle, iconSubtitle, icon = DesktopIcons.Navigation.GridView) {
+                DesktopAppIconPicker()
+                Text(
+                    DesktopStrings[
+                        "d_app_icon_launcher_note",
+                        "Updates the running window, Dock, taskbar, and tray immediately. On macOS the icon is saved on BitChord.app so it stays in the Dock after quitting. Pinned shortcuts and Linux docks sync when writable and may need a launcher refresh.",
+                    ],
+                    color = DesktopSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 
     sections.section(PERFORMANCE) {
@@ -1223,24 +1241,6 @@ internal fun DesktopSettingsScreen(
             onShowNerdStatsChange,
             icon = DesktopIcons.Settings.BarChart,
         )
-        val iconTitle = DesktopStrings["d_app_icon", "App icon"]
-        val iconSubtitle = DesktopStrings[
-            "d_app_icon_subtitle",
-            "Change the window and tray icon instantly. Your choice is saved independently of the theme.",
-        ]
-        row(iconTitle, iconSubtitle, "launcher window tray", icon = true) {
-            DesktopSettingsControl(iconTitle, iconSubtitle, icon = DesktopIcons.Navigation.GridView) {
-                DesktopAppIconPicker()
-                Text(
-                    DesktopStrings[
-                        "d_app_icon_launcher_note",
-                        "Updates the running window, taskbar, and tray immediately. Pinned shortcuts and Linux docks sync when writable and may need a launcher refresh.",
-                    ],
-                    color = DesktopSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
         val resetSettingsTitle = DesktopStrings["d_reset_settings", "Reset settings"]
         val resetSettingsSubtitle = DesktopStrings[
             "d_reset_settings_subtitle",

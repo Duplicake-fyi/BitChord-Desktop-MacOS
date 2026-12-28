@@ -60,15 +60,19 @@ sign-in behavior is preserved.
     larger traffic lights;
   - closing the red window button hides the window and keeps playback running in the Dock;
     clicking the Dock icon reopens it, while Cmd+Q / Quit exits;
-  - choosing Dark, Light or Red in Settings immediately updates the Dock/app-switcher icon
-    (`NSApplication.applicationIconImage`) as well as the tray/PiP icon; icon exports use
-    the standard macOS 824/1024 grid margin so the Dock icon matches other apps' size;
-    the selected Dock icon is re-applied after hiding and on foreground/reopen so AppKit
-    does not fall back to the bundle's default icon;
+  - choosing an app icon in Settings → Appearance immediately updates the Dock/app-switcher
+    icon (`NSApplication.applicationIconImage`) as well as the window, tray/PiP icon; icon
+    exports use the standard macOS 824/1024 grid margin so the Dock icon matches other apps'
+    size; the selected icon is also written to the `.app` bundle with `NSWorkspace.setIcon`
+    so Finder, Launchpad and a pinned Dock tile keep it after quitting, then re-applied
+    after hiding and on foreground/reopen so AppKit does not fall back to the bundle's
+    default icon;
   - clicking the expanded player's cover art toggles the lyrics panel (or returns from
     lyrics/queue to the main player);
-  - Liquid Glass backdrop shaders render at 25% resolution with a lighter sidebar blur so
-    scrolling and player transitions stay responsive on Apple Silicon;
+  - Liquid Glass backdrop shaders render at 33% resolution with a lighter sidebar blur so
+    scrolling and player transitions stay responsive on Apple Silicon; the material reads
+    AppKit's Reduce Transparency / Increase Contrast flags and macOS's Liquid Glass tint
+    preference to move between clear, tinted and solid appearances;
   - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
     transform), and stored bounds larger than their monitor fall back to the centred
     1220×780 default so a window cannot reopen screen-sized;
@@ -77,10 +81,14 @@ sign-in behavior is preserved.
     mode uses Compose's native `WindowPlacement.Fullscreen` handling.
 - **Shortcuts**: `Ctrl`-based app shortcuts use `Command` on macOS; key hints show
   `Cmd` / `Option`.
-- **System appearance**: dark mode is read from `defaults read -g AppleInterfaceStyle`.
-- **App icons**: Settings → Appearance → App icon offers Dark, Light and Red. All three
-  icons share the same 1024 × 1024 canvas, rounded-square geometry and mark placement,
-  with transparent corners (no white border) and matching 256 × 256 PNG exports.
+- **System appearance**: dark mode is read from `defaults read -g AppleInterfaceStyle`;
+  the accent colour comes from AppKit's `NSColor.controlAccentColor` (with an
+  `AppleAccentColor` fallback), system accent following is on by default, and sidebar
+  icons are contrast-corrected against the sidebar surface so bright accents and artist
+  backdrops stay legible.
+- **App icons**: Settings → Appearance → App icon offers fourteen variants. They share the
+  same 1024 × 1024 canvas, rounded-square geometry and mark placement, with transparent
+  corners (no white border) and matching 256 × 256 PNG exports.
 - **Audio**:
   - playback uses Java Sound `SourceDataLine` (`DesktopAudioSink`) with 48/44.1 kHz
     format negotiation and device selection from Java Sound mixers;
@@ -171,7 +179,10 @@ older SDK (14.2 for Temurin), so this project patches the packaged launcher to m
 again before signing in CI. This keeps macOS 13 compatibility while opting into Liquid
 Glass chrome on macOS 26+. Runtime AppKit measurement then aligns the Compose title-band
 to the actual traffic-light geometry. Compose's own Liquid Glass surfaces are enabled by
-default on macOS (still user-toggleable in Settings → Appearance).
+default on macOS (still user-toggleable in Settings → Appearance). Their tint opacity,
+vibrancy, refraction and highlight strength adapt to the macOS Liquid Glass slider or
+Clear/Tinted choice (`NSGlassTintAmount` / `NSGlassDiffusionSetting`), and Reduce
+Transparency falls back to opaque surfaces.
 
 Other options researched if a deeper native window migration is ever wanted: Nucleus 3
 (`nucleusApplication`/`DecoratedWindow`, Tao backend), `compose-window-chrome`, VAqua 14,

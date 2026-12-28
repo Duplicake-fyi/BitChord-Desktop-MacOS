@@ -33,10 +33,10 @@ import com.music.bitchord.desktop.backdrop.shadow.Shadow
 /** Live window backdrop recorded behind floating Liquid Glass surfaces. */
 internal val LocalDesktopBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
-private const val LIQUID_VIBRANCY = 1f
-private const val LIQUID_LENS_HEIGHT = 0.5f
-private const val LIQUID_LENS_AMOUNT = 0.5f
-private const val LIQUID_RESOLUTION_SCALE = 0.25f
+private const val LIQUID_VIBRANCY = 1.4f
+private const val LIQUID_LENS_HEIGHT = 0.56f
+private const val LIQUID_LENS_AMOUNT = 0.58f
+private const val LIQUID_RESOLUTION_SCALE = 0.33f
 // A 140dp ambient edge-bleed glow is visually identical at 1/8 scale while cutting pixel
 // count ~7x and blur kernel ~2.6x on Windows D3D12/DirectComposition.
 private const val SIDEBAR_GLOW_RESOLUTION_SCALE = 0.125f
@@ -45,18 +45,18 @@ private val RectangleShapeProvider: () -> Shape = { RectangleShape }
 
 private val DefaultGlassHighlightDark: () -> Highlight? = {
     Highlight(
-        width = 0.5.dp,
+        width = 0.65.dp,
         blurRadius = 0.5.dp,
-        alpha = 0.18f,
+        alpha = 0.28f,
         style = HighlightStyle.Default(color = Color.White, falloff = 1.5f),
     )
 }
 
 private val DefaultGlassHighlightLight: () -> Highlight? = {
     Highlight(
-        width = 0.5.dp,
+        width = 0.65.dp,
         blurRadius = 0.5.dp,
-        alpha = 0.36f,
+        alpha = 0.50f,
         style = HighlightStyle.Default(color = Color.White, falloff = 1.5f),
     )
 }
@@ -77,9 +77,9 @@ private val DefaultGlassShadowLight: () -> Shadow? = {
 
 private val ApplePlayerHighlight: () -> Highlight? = {
     Highlight(
-        width = 0.5.dp,
+        width = 0.65.dp,
         blurRadius = 0.5.dp,
-        alpha = 0.22f,
+        alpha = 0.30f,
         style = HighlightStyle.Default(color = Color.White, angle = 45f, falloff = 2.5f),
     )
 }
@@ -93,18 +93,18 @@ private val ApplePlayerShadow: () -> Shadow? = {
 
 private val PipHighlightDark: () -> Highlight? = {
     Highlight(
-        width = 0.5.dp,
+        width = 0.65.dp,
         blurRadius = 0.5.dp,
-        alpha = 0.24f,
+        alpha = 0.32f,
         style = HighlightStyle.Default(color = Color.White, angle = 45f, falloff = 2.5f),
     )
 }
 
 private val PipHighlightLight: () -> Highlight? = {
     Highlight(
-        width = 0.5.dp,
+        width = 0.65.dp,
         blurRadius = 0.5.dp,
-        alpha = 0.48f,
+        alpha = 0.58f,
         style = HighlightStyle.Default(color = Color.White, angle = 45f, falloff = 2.5f),
     )
 }
@@ -134,7 +134,7 @@ internal fun Modifier.desktopLiquidGlass(
     shape: Shape = RectangleShape,
     area: DesktopBlurArea = DesktopBlurArea.APP_CHROME,
     blurRadiusDp: Float = 8f,
-    surfaceOpacity: Float = if (DesktopTheme.isDark) 0.40f else 0.48f,
+    surfaceOpacity: Float = if (DesktopTheme.isDark) 0.28f else 0.38f,
     saturation: Float = 1f + 0.5f * LIQUID_VIBRANCY,
     contrast: Float = 1f,
     brightness: Float = 0f,
@@ -150,10 +150,19 @@ internal fun Modifier.desktopLiquidGlass(
     shadow: (() -> Shadow?)? = if (DesktopTheme.isDark) DefaultGlassShadowDark else DefaultGlassShadowLight,
 ): Modifier {
     val allowBlur = DesktopAppearanceSettings.blurEnabled(area)
-    if (!allowBlur) {
+    val isDark = DesktopTheme.isDark
+    val macAppearance = DesktopMacAppearance.snapshot
+    val glassAdaptation = resolveDesktopGlassAdaptation(
+        baseOpacity = surfaceOpacity,
+        baseSaturation = saturation,
+        baseContrast = contrast,
+        isDark = isDark,
+        appearance = macAppearance,
+    )
+    if (!allowBlur || glassAdaptation.opaqueFallback) {
         return this
             .clip(shape)
-            .background(fallbackColor, shape)
+            .background(if (glassAdaptation.opaqueFallback) fallbackColor.copy(alpha = 1f) else fallbackColor, shape)
             .then(if (highlight != null) Modifier.border(0.5.dp, DesktopBarEdge, shape) else Modifier)
     }
 
@@ -166,7 +175,7 @@ internal fun Modifier.desktopLiquidGlass(
             val shapeProvider = remember(shape) { { shape } }
             val frostedEffects = remember<BackdropEffectScope.() -> Unit>(frostedBlurPx) {
                 {
-                    colorControls(saturation = 1.2f)
+                    colorControls(saturation = 1.35f)
                     blur(frostedBlurPx)
                 }
             }
@@ -202,16 +211,17 @@ internal fun Modifier.desktopLiquidGlass(
 
     val density = LocalDensity.current
     val blurPx = with(density) { blurRadiusDp.dp.toPx() } * LIQUID_RESOLUTION_SCALE
-    val lensHeightPx = with(density) { (LIQUID_LENS_HEIGHT * lensMaxDp).dp.toPx() } * LIQUID_RESOLUTION_SCALE
-    val lensAmountPx = with(density) { (LIQUID_LENS_AMOUNT * lensMaxDp).dp.toPx() } * LIQUID_RESOLUTION_SCALE
-    val isDark = DesktopTheme.isDark
+    val lensHeightPx = with(density) { (LIQUID_LENS_HEIGHT * lensMaxDp).dp.toPx() } *
+        LIQUID_RESOLUTION_SCALE * glassAdaptation.lensScale
+    val lensAmountPx = with(density) { (LIQUID_LENS_AMOUNT * lensMaxDp).dp.toPx() } *
+        LIQUID_RESOLUTION_SCALE * glassAdaptation.lensScale
     val surfaceTintColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
-    val applyLens = useLens && shape is CornerBasedShape
+    val applyLens = useLens && shape is CornerBasedShape && glassAdaptation.lensScale > 0.01f
     val shapeProvider = remember(shape) { { shape } }
     val effectsLambda = remember<BackdropEffectScope.() -> Unit>(
         brightness,
-        contrast,
-        saturation,
+        glassAdaptation.contrast,
+        glassAdaptation.saturation,
         blurPx,
         applyLens,
         lensHeightPx,
@@ -221,8 +231,8 @@ internal fun Modifier.desktopLiquidGlass(
         {
             colorControls(
                 brightness = brightness,
-                contrast = contrast,
-                saturation = saturation,
+                contrast = glassAdaptation.contrast,
+                saturation = glassAdaptation.saturation,
             )
             blur(blurPx)
             if (applyLens) {
@@ -235,24 +245,44 @@ internal fun Modifier.desktopLiquidGlass(
             }
         }
     }
-    val onDrawSurfaceLambda = remember<DrawScope.() -> Unit>(backdropScrim, surfaceTintColor, surfaceOpacity) {
+    val adaptedHighlight: (() -> Highlight?)? = remember(highlight, glassAdaptation.highlightScale) {
+        highlight?.let { source ->
+            {
+                source()?.let { it.copy(alpha = (it.alpha * glassAdaptation.highlightScale).coerceIn(0f, 1f)) }
+            }
+        }
+    }
+    val onDrawSurfaceLambda = remember<DrawScope.() -> Unit>(
+        backdropScrim,
+        surfaceTintColor,
+        glassAdaptation.opacity,
+    ) {
         {
             if (backdropScrim.alpha > 0f) {
                 drawRect(color = backdropScrim, size = size)
             }
-            drawRect(color = surfaceTintColor.copy(alpha = surfaceOpacity), size = size)
+            drawRect(color = surfaceTintColor.copy(alpha = glassAdaptation.opacity), size = size)
         }
     }
 
-    return this.drawBackdrop(
+    val glass = this.drawBackdrop(
         backdrop = backdrop,
         shape = shapeProvider,
         effects = effectsLambda,
-        highlight = highlight,
+        highlight = adaptedHighlight,
         shadow = shadow,
         onDrawSurface = onDrawSurfaceLambda,
         backdropScale = LIQUID_RESOLUTION_SCALE,
     )
+    return if (macAppearance.increaseContrast) {
+        glass.border(
+            0.75.dp,
+            (if (isDark) Color.White else Color.Black).copy(alpha = 0.34f),
+            shape,
+        )
+    } else {
+        glass
+    }
 }
 
 /**
@@ -274,26 +304,40 @@ internal fun Modifier.desktopSidebarGlow(
     val allowBlur = DesktopAppearanceSettings.blurEnabled(area)
     val sidebarGlowEnabled by DesktopAppearanceSettings.sidebarGlow.collectAsState()
     val backdrop = LocalDesktopBackdrop.current
-    if (!allowBlur || !sidebarGlowEnabled || backdrop == null || !isRuntimeShaderSupported()) {
-        return this.background(fallbackColor)
+    val isDark = DesktopTheme.isDark
+    val glassAdaptation = resolveDesktopGlassAdaptation(
+        baseOpacity = surfaceOpacity,
+        baseSaturation = saturation,
+        baseContrast = contrast,
+        isDark = isDark,
+    )
+    if (!allowBlur || !sidebarGlowEnabled || backdrop == null || !isRuntimeShaderSupported() ||
+        glassAdaptation.opaqueFallback
+    ) {
+        return this.background(if (glassAdaptation.opaqueFallback) fallbackColor.copy(alpha = 1f) else fallbackColor)
     }
 
-    val surfaceTintColor = if (DesktopTheme.isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
+    val surfaceTintColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
     val density = LocalDensity.current
     val blurPx = with(density) { blurRadiusDp.dp.toPx() } * SIDEBAR_GLOW_RESOLUTION_SCALE
-    val effectsLambda = remember<BackdropEffectScope.() -> Unit>(brightness, contrast, saturation, blurPx) {
+    val effectsLambda = remember<BackdropEffectScope.() -> Unit>(
+        brightness,
+        glassAdaptation.contrast,
+        glassAdaptation.saturation,
+        blurPx,
+    ) {
         {
             colorControls(
                 brightness = brightness,
-                contrast = contrast,
-                saturation = saturation,
+                contrast = glassAdaptation.contrast,
+                saturation = glassAdaptation.saturation,
             )
             blur(blurPx)
         }
     }
-    val onDrawSurfaceLambda = remember<DrawScope.() -> Unit>(surfaceTintColor, surfaceOpacity) {
+    val onDrawSurfaceLambda = remember<DrawScope.() -> Unit>(surfaceTintColor, glassAdaptation.opacity) {
         {
-            drawRect(color = surfaceTintColor.copy(alpha = surfaceOpacity), size = size)
+            drawRect(color = surfaceTintColor.copy(alpha = glassAdaptation.opacity), size = size)
         }
     }
 
@@ -367,7 +411,14 @@ internal fun Modifier.desktopApplePlayerLiquidGlass(
     val allowBlur = DesktopAppearanceSettings.blurEnabled(DesktopBlurArea.APP_CHROME)
     val liquidGlassEnabled by DesktopAppearanceSettings.liquidGlass.collectAsState()
     val backdrop = LocalDesktopBackdrop.current
-    if (!allowBlur || !liquidGlassEnabled || backdrop == null || !isRuntimeShaderSupported()) {
+    val reduceTransparency = DesktopMacAppearance.snapshot.reduceTransparency
+    if (!allowBlur || !liquidGlassEnabled || backdrop == null || !isRuntimeShaderSupported() || reduceTransparency) {
+        if (reduceTransparency) {
+            return this
+                .clip(shape)
+                .background(Color(0xFF1C1C1E), shape)
+                .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+        }
         val fillBrush = Brush.verticalGradient(
             0.0f to Color.White.copy(alpha = 0.13f),
             1.0f to Color.White.copy(alpha = 0.06f),
@@ -416,7 +467,15 @@ internal fun Modifier.desktopPipLiquidGlass(
     val allowBlur = DesktopAppearanceSettings.blurEnabled(DesktopBlurArea.APP_CHROME)
     val liquidGlassEnabled by DesktopAppearanceSettings.liquidGlass.collectAsState()
     val backdrop = LocalDesktopBackdrop.current
-    if (!allowBlur || !liquidGlassEnabled || backdrop == null || !isRuntimeShaderSupported()) {
+    val reduceTransparency = DesktopMacAppearance.snapshot.reduceTransparency
+    if (!allowBlur || !liquidGlassEnabled || backdrop == null || !isRuntimeShaderSupported() || reduceTransparency) {
+        if (reduceTransparency) {
+            val solid = if (isDark) Color(0xFF14161B) else Color(0xFFF4F4F6)
+            return this
+                .clip(shape)
+                .background(solid, shape)
+                .border(0.8.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f), shape)
+        }
         return if (isDark) {
             val fillBrush = Brush.verticalGradient(
                 0.0f to Color.White.copy(alpha = 0.08f),
@@ -441,7 +500,7 @@ internal fun Modifier.desktopPipLiquidGlass(
             shape = shape,
             area = DesktopBlurArea.APP_CHROME,
             blurRadiusDp = 10f,
-            surfaceOpacity = if (isDark) 0.48f else 0.52f,
+            surfaceOpacity = if (isDark) 0.38f else 0.46f,
             lensMaxDp = 44f,
             useLens = true,
             chromaticAberration = true,

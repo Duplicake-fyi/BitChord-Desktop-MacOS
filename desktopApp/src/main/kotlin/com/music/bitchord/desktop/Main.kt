@@ -156,12 +156,25 @@ private fun desktopMain(
     // bring it back from — see [DesktopWindowVisibility].
     val visible by DesktopWindowVisibility.visible.collectAsState()
     val raiseRequest by DesktopWindowVisibility.raiseRequest.collectAsState()
-    fun applySelectedDockIcon() {
+    fun applySelectedDockIcon(persist: Boolean = false) {
         if (!DesktopPlatform.isMac) return
         val selected = DesktopAppIconSettings.selected.value
         DesktopApplicationResources.owner.scope.launch(Dispatchers.IO) {
             runCatching { Res.readBytes(selected.pngPath) }
-                .onSuccess(DesktopMacMedia::setApplicationIcon)
+                .onSuccess { DesktopMacMedia.setApplicationIcon(it, persist) }
+        }
+    }
+
+    fun refreshMacAppearance() {
+        if (!DesktopPlatform.isMac) return
+        val followAccent = DesktopTheme.useSystemAccent
+        DesktopApplicationResources.owner.scope.launch(Dispatchers.IO) {
+            val appearance = DesktopMacAppearance.probe(force = true)
+            val accent = if (followAccent) DesktopSystemTheme.accentColors() else null
+            withContext(Dispatchers.Swing) {
+                appearance?.let(DesktopMacAppearance::applySnapshot)
+                if (followAccent) DesktopTheme.updateSystemAccentColors(accent)
+            }
         }
     }
     // Hoisted so the player can fill the screen and system caption actions stay synchronized.
@@ -177,10 +190,13 @@ private fun desktopMain(
             val reopen = java.awt.desktop.AppReopenedListener {
                 DesktopWindowVisibility.raise()
                 applySelectedDockIcon()
+                refreshMacAppearance()
             }
             val foreground = object : java.awt.desktop.AppForegroundListener {
-                override fun appRaisedToForeground(event: java.awt.desktop.AppForegroundEvent) =
+                override fun appRaisedToForeground(event: java.awt.desktop.AppForegroundEvent) {
                     applySelectedDockIcon()
+                    refreshMacAppearance()
+                }
                 override fun appMovedToBackground(event: java.awt.desktop.AppForegroundEvent) = Unit
             }
             if (reopenSupported) runCatching { desktop?.addAppEventListener(reopen) }
@@ -206,6 +222,18 @@ private fun desktopMain(
     )
     val pipHost = remember { DesktopPipHost() }
     val appIcon by DesktopAppIconSettings.selected.collectAsState()
+    var appIconApplied by remember { mutableStateOf(false) }
+    LaunchedEffect(appIcon) {
+        if (DesktopPlatform.isMac) {
+            // Write the choice onto the app bundle as well as the running Dock tile so Finder,
+            // Launchpad and a pinned Dock tile show it after BitChord quits. The default icon
+            // needs no bundle write on first launch; later launches only rewrite a custom one
+            // so an app update that restores the bundled default picks the choice back up.
+            val persist = appIconApplied || appIcon != DesktopAppIcon.DARK
+            appIconApplied = true
+            if (persist) applySelectedDockIcon(persist = true) else applySelectedDockIcon()
+        }
+    }
     LaunchedEffect(appIcon, visible) {
         if (DesktopPlatform.isMac) {
             applySelectedDockIcon()
@@ -495,16 +523,19 @@ private fun desktopMain(
         LaunchedEffect(startup, visible, state.isMinimized, DesktopTheme.mode, DesktopTheme.useSystemAccent) {
             val pollDark = DesktopTheme.mode == DesktopThemeMode.SYSTEM
             val pollAccent = DesktopTheme.useSystemAccent
-            if (!visible || state.isMinimized || (!pollDark && !pollAccent)) {
+            val pollMacAppearance = DesktopPlatform.isMac
+            if (!visible || state.isMinimized || (!pollDark && !pollAccent && !pollMacAppearance)) {
                 return@LaunchedEffect
             }
             startup.awaitInteractive()
             if (pollDark) DesktopTheme.updateSystemDark(withContext(Dispatchers.IO) { DesktopSystemTheme.isDark() })
             if (pollAccent) DesktopTheme.updateSystemAccentColors(withContext(Dispatchers.IO) { DesktopSystemTheme.accentColors() })
+            if (pollMacAppearance) DesktopMacAppearance.refreshFromWorker(force = true)
             while (true) {
                 delay(15_000)
                 if (pollDark) DesktopTheme.updateSystemDark(withContext(Dispatchers.IO) { DesktopSystemTheme.isDark() })
                 if (pollAccent) DesktopTheme.updateSystemAccentColors(withContext(Dispatchers.IO) { DesktopSystemTheme.accentColors() })
+                if (pollMacAppearance) DesktopMacAppearance.refreshFromWorker()
             }
         }
         // Update both the AWT surface and Windows' system caption without remounting UI.

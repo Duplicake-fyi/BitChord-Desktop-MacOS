@@ -84,12 +84,41 @@ internal object DesktopSystemTheme {
     fun accentColors(): DesktopSystemAccentColors? = when {
         DesktopPlatform.isWindows -> windowsAccentColors()
         DesktopPlatform.isLinux -> linuxAccentColor()?.let { DesktopSystemAccentColors(base = it) }
+        DesktopPlatform.isMac -> macAccentColors()
         else -> null
     }
 
     private fun macDark(): Boolean {
         val style = command("defaults", "read", "-g", "AppleInterfaceStyle") ?: return false
         return style.trim().equals("Dark", ignoreCase = true)
+    }
+
+    private fun macAccentColors(): DesktopSystemAccentColors? {
+        // AppKit resolves the exact light/dark accent shades and handles multicolour.
+        DesktopMacMedia.systemAccentColors()?.let { return it }
+        val raw = command("defaults", "read", "-g", "AppleAccentColor")
+        val base = macNamedAccentColor(raw) ?: return null
+        return deriveWindowsAccentShades(base)
+    }
+
+    /**
+     * `AppleAccentColor` stores the macOS Appearance → Color swatch as 0..6, -1 for
+     * Graphite, or is absent for Multicolour (the default blue). Native AppKit lookup is
+     * preferred; this keeps the setting working if the Objective-C bridge is unavailable.
+     */
+    internal fun macNamedAccentColor(raw: String?): Color? {
+        val value = raw?.trim()?.trim('"', '\'')?.lowercase().orEmpty()
+        return when (value) {
+            "", "multicolor", "4", "blue" -> Color(0xFF0A84FF)
+            "-1", "7", "graphite" -> Color(0xFF98989D)
+            "0", "red" -> Color(0xFFFF453A)
+            "1", "orange" -> Color(0xFFFF9F0A)
+            "2", "yellow" -> Color(0xFFFFD60A)
+            "3", "green" -> Color(0xFF30D158)
+            "5", "purple" -> Color(0xFFA550A7)
+            "6", "pink" -> Color(0xFFFF375F)
+            else -> null
+        }
     }
 
     private fun windowsDark(): Boolean = runCatching {
