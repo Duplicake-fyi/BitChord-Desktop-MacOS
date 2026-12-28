@@ -116,7 +116,7 @@ sign-in behavior is preserved.
   monitors other browsers, and no longer runs a headless Chromium Spotify token fallback.
 - **Fully automatic updater**:
   - `DesktopUpdateManager.service` is enabled on macOS; it checks the port repository's
-    GitHub Releases API (`team-duplicake/BitChord-Desktop-MacOS`), never the upstream
+    GitHub Releases API (`futura-technologies/BitChord-Desktop-MacOS`), never the upstream
     Windows/Linux updater flow;
   - it matches releases newer than the running version that contain an uploaded
     `BitChord-<version>-macos-arm64.dmg` asset, verifies the published size and SHA-256

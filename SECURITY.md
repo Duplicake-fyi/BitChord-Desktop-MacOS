@@ -4,7 +4,7 @@
 
 Please do not open a public issue for security vulnerabilities.
 
-Report them privately through [GitHub private vulnerability reporting](https://github.com/team-duplicake/BitChord-Desktop-MacOS/security/advisories/new). Include a description of the issue, steps to reproduce, affected versions and any relevant logs. You can expect an initial response within 7 days.
+Report them privately through [GitHub private vulnerability reporting](https://github.com/futura-technologies/BitChord-Desktop-MacOS/security/advisories/new). Include a description of the issue, steps to reproduce, affected versions and any relevant logs. You can expect an initial response within 7 days.
 
 If private vulnerability reporting is unavailable, contact the maintainer [@Duplicake-fyi](https://github.com/Duplicake-fyi) directly on GitHub.
 
