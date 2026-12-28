@@ -161,7 +161,16 @@ private fun desktopMain(
         val selected = DesktopAppIconSettings.selected.value
         DesktopApplicationResources.owner.scope.launch(Dispatchers.IO) {
             runCatching { Res.readBytes(selected.pngPath) }
-                .onSuccess { DesktopMacMedia.setApplicationIcon(it, persist) }
+                .onSuccess { png ->
+                    if (persist) {
+                        // Replace Contents/Resources/BitChord.icns and re-sign the bundle so the
+                        // Dock keeps the custom icon for the app while it is not running.
+                        DesktopMacMedia.applicationBundlePath()?.let { bundle ->
+                            DesktopMacAppIconPersistence.apply(selected, png, bundle)
+                        }
+                    }
+                    DesktopMacMedia.setApplicationIcon(png, persist = false)
+                }
         }
     }
 
@@ -532,7 +541,7 @@ private fun desktopMain(
             if (pollAccent) DesktopTheme.updateSystemAccentColors(withContext(Dispatchers.IO) { DesktopSystemTheme.accentColors() })
             if (pollMacAppearance) DesktopMacAppearance.refreshFromWorker(force = true)
             while (true) {
-                delay(15_000)
+                delay(if (pollMacAppearance) 5_000 else 15_000)
                 if (pollDark) DesktopTheme.updateSystemDark(withContext(Dispatchers.IO) { DesktopSystemTheme.isDark() })
                 if (pollAccent) DesktopTheme.updateSystemAccentColors(withContext(Dispatchers.IO) { DesktopSystemTheme.accentColors() })
                 if (pollMacAppearance) DesktopMacAppearance.refreshFromWorker()

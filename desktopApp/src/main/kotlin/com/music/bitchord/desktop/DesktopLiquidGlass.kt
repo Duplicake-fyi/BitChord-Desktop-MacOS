@@ -33,10 +33,10 @@ import com.music.bitchord.desktop.backdrop.shadow.Shadow
 /** Live window backdrop recorded behind floating Liquid Glass surfaces. */
 internal val LocalDesktopBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
-private const val LIQUID_VIBRANCY = 1.4f
-private const val LIQUID_LENS_HEIGHT = 0.56f
-private const val LIQUID_LENS_AMOUNT = 0.58f
-private const val LIQUID_RESOLUTION_SCALE = 0.33f
+private const val LIQUID_VIBRANCY = 1.7f
+private const val LIQUID_LENS_HEIGHT = 0.72f
+private const val LIQUID_LENS_AMOUNT = 0.74f
+private const val LIQUID_RESOLUTION_SCALE = 0.38f
 // A 140dp ambient edge-bleed glow is visually identical at 1/8 scale while cutting pixel
 // count ~7x and blur kernel ~2.6x on Windows D3D12/DirectComposition.
 private const val SIDEBAR_GLOW_RESOLUTION_SCALE = 0.125f
@@ -45,19 +45,19 @@ private val RectangleShapeProvider: () -> Shape = { RectangleShape }
 
 private val DefaultGlassHighlightDark: () -> Highlight? = {
     Highlight(
-        width = 0.65.dp,
-        blurRadius = 0.5.dp,
-        alpha = 0.28f,
-        style = HighlightStyle.Default(color = Color.White, falloff = 1.5f),
+        width = 0.9.dp,
+        blurRadius = 0.75.dp,
+        alpha = 0.48f,
+        style = HighlightStyle.Default(color = Color.White, falloff = 1.45f),
     )
 }
 
 private val DefaultGlassHighlightLight: () -> Highlight? = {
     Highlight(
-        width = 0.65.dp,
-        blurRadius = 0.5.dp,
-        alpha = 0.50f,
-        style = HighlightStyle.Default(color = Color.White, falloff = 1.5f),
+        width = 0.9.dp,
+        blurRadius = 0.75.dp,
+        alpha = 0.68f,
+        style = HighlightStyle.Default(color = Color.White, falloff = 1.45f),
     )
 }
 
@@ -77,10 +77,10 @@ private val DefaultGlassShadowLight: () -> Shadow? = {
 
 private val ApplePlayerHighlight: () -> Highlight? = {
     Highlight(
-        width = 0.65.dp,
-        blurRadius = 0.5.dp,
-        alpha = 0.30f,
-        style = HighlightStyle.Default(color = Color.White, angle = 45f, falloff = 2.5f),
+        width = 0.9.dp,
+        blurRadius = 0.75.dp,
+        alpha = 0.48f,
+        style = HighlightStyle.Default(color = Color.White, angle = 45f, falloff = 2.2f),
     )
 }
 
@@ -93,19 +93,19 @@ private val ApplePlayerShadow: () -> Shadow? = {
 
 private val PipHighlightDark: () -> Highlight? = {
     Highlight(
-        width = 0.65.dp,
-        blurRadius = 0.5.dp,
-        alpha = 0.32f,
-        style = HighlightStyle.Default(color = Color.White, angle = 45f, falloff = 2.5f),
+        width = 0.9.dp,
+        blurRadius = 0.75.dp,
+        alpha = 0.50f,
+        style = HighlightStyle.Default(color = Color.White, angle = 45f, falloff = 2.2f),
     )
 }
 
 private val PipHighlightLight: () -> Highlight? = {
     Highlight(
-        width = 0.65.dp,
-        blurRadius = 0.5.dp,
-        alpha = 0.58f,
-        style = HighlightStyle.Default(color = Color.White, angle = 45f, falloff = 2.5f),
+        width = 0.9.dp,
+        blurRadius = 0.75.dp,
+        alpha = 0.70f,
+        style = HighlightStyle.Default(color = Color.White, angle = 45f, falloff = 2.2f),
     )
 }
 
@@ -134,7 +134,7 @@ internal fun Modifier.desktopLiquidGlass(
     shape: Shape = RectangleShape,
     area: DesktopBlurArea = DesktopBlurArea.APP_CHROME,
     blurRadiusDp: Float = 8f,
-    surfaceOpacity: Float = if (DesktopTheme.isDark) 0.28f else 0.38f,
+    surfaceOpacity: Float = if (DesktopTheme.isDark) 0.18f else 0.26f,
     saturation: Float = 1f + 0.5f * LIQUID_VIBRANCY,
     contrast: Float = 1f,
     brightness: Float = 0f,
@@ -215,8 +215,9 @@ internal fun Modifier.desktopLiquidGlass(
         LIQUID_RESOLUTION_SCALE * glassAdaptation.lensScale
     val lensAmountPx = with(density) { (LIQUID_LENS_AMOUNT * lensMaxDp).dp.toPx() } *
         LIQUID_RESOLUTION_SCALE * glassAdaptation.lensScale
-    val surfaceTintColor = if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)
-    val applyLens = useLens && shape is CornerBasedShape && glassAdaptation.lensScale > 0.01f
+    val surfaceTintColor = if (isDark) Color(0xFF0B0B0D) else Color(0xFFFBFBFD)
+    val lensShapeSupported = shape is CornerBasedShape || shape === RectangleShape
+    val applyLens = useLens && lensShapeSupported && glassAdaptation.lensScale > 0.01f
     val shapeProvider = remember(shape) { { shape } }
     val effectsLambda = remember<BackdropEffectScope.() -> Unit>(
         brightness,
@@ -252,16 +253,30 @@ internal fun Modifier.desktopLiquidGlass(
             }
         }
     }
+    val sheenStrength = (if (isDark) 0.13f else 0.24f) * glassAdaptation.highlightScale
     val onDrawSurfaceLambda = remember<DrawScope.() -> Unit>(
         backdropScrim,
         surfaceTintColor,
         glassAdaptation.opacity,
+        isDark,
+        sheenStrength,
     ) {
         {
             if (backdropScrim.alpha > 0f) {
                 drawRect(color = backdropScrim, size = size)
             }
             drawRect(color = surfaceTintColor.copy(alpha = glassAdaptation.opacity), size = size)
+            // Specular top-edge sheen and a faint bottom falloff give the pane depth even over
+            // dark content where tint alpha alone would look flat.
+            drawRect(
+                Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = sheenStrength.coerceIn(0f, 0.55f)),
+                    0.22f to Color.White.copy(alpha = sheenStrength * 0.22f),
+                    0.5f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = if (isDark) 0.07f else 0.025f),
+                ),
+                size = size,
+            )
         }
     }
 
@@ -500,7 +515,7 @@ internal fun Modifier.desktopPipLiquidGlass(
             shape = shape,
             area = DesktopBlurArea.APP_CHROME,
             blurRadiusDp = 10f,
-            surfaceOpacity = if (isDark) 0.38f else 0.46f,
+            surfaceOpacity = if (isDark) 0.20f else 0.28f,
             lensMaxDp = 44f,
             useLens = true,
             chromaticAberration = true,

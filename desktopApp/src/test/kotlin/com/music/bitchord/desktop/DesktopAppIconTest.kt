@@ -27,7 +27,9 @@ import java.util.UUID
 import java.util.prefs.Preferences
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -96,6 +98,53 @@ class DesktopAppIconTest {
                 Res.readBytes(icon.pngPath).isNotEmpty(),
                 "${icon.name} must have a bundled macOS Dock PNG at ${icon.pngPath}",
             )
+        }
+    }
+
+    @Test fun macPersistsCustomIconIntoAppBundleAndRestoresDefaultFromBackup() = runBlocking {
+        if (!DesktopPlatform.isMac) return@runBlocking
+        val root = Files.createTempDirectory("bitchord-mac-icon-persist")
+        try {
+            val bundle = Files.createDirectories(root.resolve("BitChord.app"))
+            val contents = Files.createDirectories(bundle.resolve("Contents"))
+            val resources = Files.createDirectories(contents.resolve("Resources"))
+            val macos = Files.createDirectories(contents.resolve("MacOS"))
+            Files.writeString(contents.resolve("Info.plist"), """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+                <plist version="1.0"><dict>
+                <key>CFBundleIdentifier</key><string>com.music.bitchord.desktop</string>
+                <key>CFBundleExecutable</key><string>BitChord</string>
+                <key>CFBundleIconFile</key><string>BitChord.icns</string>
+                <key>CFBundlePackageType</key><string>APPL</string>
+                </dict></plist>
+            """.trimIndent())
+            val launcher = Files.copy(java.nio.file.Path.of("/usr/bin/true"), macos.resolve("BitChord"))
+            launcher.toFile().setExecutable(true)
+            val target = resources.resolve("BitChord.icns")
+            val original = "default-shipped-icns".toByteArray()
+            Files.write(target, original)
+            Files.writeString(bundle.resolve("Icon"), "legacy-root-icon")
+            val caches = Files.createTempDirectory(root, "caches-")
+            val png = Res.readBytes(DesktopAppIcon.GLASS_RED.pngPath)
+
+            assertTrue(DesktopMacAppIconPersistence.apply(DesktopAppIcon.GLASS_RED, png, bundle, caches))
+            val custom = Files.readAllBytes(target)
+            assertTrue(custom.size > 1024, "Custom icon must be a real multi-size ICNS")
+            assertEquals("icns".toByteArray().toList(), custom.take(4).toList())
+            assertFalse(Files.exists(bundle.resolve("Icon")), "Legacy root Icon override must be removed")
+            assertContentEquals(original, Files.readAllBytes(caches.resolve("app-icons/default.icns")))
+            val verify = ProcessBuilder("/usr/bin/codesign", "--verify", "--deep", "--strict", bundle.toString())
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectErrorStream(true)
+                .start()
+            assertTrue(verify.waitFor(30, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(0, verify.exitValue(), "Replaced resource must be re-sealed by an ad-hoc signature")
+
+            assertTrue(DesktopMacAppIconPersistence.apply(DesktopAppIcon.DARK, png, bundle, caches))
+            assertContentEquals(original, Files.readAllBytes(target), "Choosing Dark restores the shipped default ICNS")
+        } finally {
+            root.toFile().deleteRecursively()
         }
     }
 

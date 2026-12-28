@@ -180,6 +180,15 @@ internal object DesktopMacMedia {
         return runCatching { nativeMacAppearance() }.getOrNull()
     }
 
+    /** Path of the running BitChord.app bundle, used to persist the selected app icon. */
+    internal fun applicationBundlePath(): java.nio.file.Path? {
+        if (!DesktopPlatform.isMac || !available) return null
+        val raw = runCatching { nativeBundlePath() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { java.nio.file.Path.of(raw).toAbsolutePath().normalize() }
+            .getOrNull()
+            ?.takeIf { it.fileName?.toString()?.endsWith(".app", ignoreCase = true) == true && java.nio.file.Files.isDirectory(it) }
+    }
+
     /** Moves the native traffic lights down so they sit at [centerFromTop] points from the window top. */
     fun anchorTrafficLights(centerFromTop: Float) {
         if (!DesktopPlatform.isMac || !available) return
@@ -219,6 +228,7 @@ internal object DesktopMacMedia {
     private external fun nativeStart(): Boolean
     private external fun nativeStop()
     private external fun nativeSetIcon(png: ByteArray, persist: Boolean)
+    private external fun nativeBundlePath(): String?
     private external fun nativeAccentColors(): IntArray?
     private external fun nativeMacAppearance(): IntArray?
     private external fun nativeTitleBarMetrics(): FloatArray?

@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 
-internal const val MAC_GLASS_TINT_DEFAULT = 0.5f
+internal const val MAC_GLASS_TINT_DEFAULT = 0.3f
 
 /** macOS appearance options that should shape BitChord's icons, glass and contrast. */
 internal data class DesktopMacSystemAppearance(
@@ -152,14 +152,16 @@ internal fun resolveDesktopGlassAdaptation(
     }
     val tint = appearance.glassTintAmount.coerceIn(0f, 1f)
     val clearness = 1f - tint
-    val tintScale = 0.76f + 0.48f * tint
-    var opacity = (baseOpacity * tintScale).coerceIn(0.06f, 0.90f)
-    var saturation = (baseSaturation + 0.22f * clearness).coerceAtMost(2f)
-    var contrast = baseContrast.coerceIn(0.5f, 1.5f)
-    var lensScale = 0.90f + 0.25f * clearness
-    var highlightScale = 1.0f + 0.30f * clearness
+    // Make the Clear/Tinted slider visibly change the material: Clear is almost pure
+    // refractive glass, while Tinted uses much more of the surface tint.
+    val tintScale = 0.18f + 1.0f * tint
+    var opacity = (baseOpacity * tintScale).coerceIn(0.035f, 0.90f)
+    var saturation = (baseSaturation + 0.32f * clearness).coerceAtMost(2.4f)
+    var contrast = (baseContrast + 0.08f * clearness).coerceIn(0.5f, 1.5f)
+    var lensScale = 1.0f + 0.60f * clearness
+    var highlightScale = 1.0f + 0.70f * clearness
     if (appearance.increaseContrast) {
-        opacity = max(opacity, if (isDark) 0.68f else 0.80f)
+        opacity = max(opacity, if (isDark) 0.70f else 0.82f)
         saturation = min(saturation, baseSaturation)
         contrast = max(contrast, 1.08f)
         lensScale = 0f

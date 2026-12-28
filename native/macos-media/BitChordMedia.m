@@ -346,6 +346,20 @@ JNIEXPORT jintArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nati
     return result;
 }
 
+// Returns the running app bundle path (NSBundle.mainBundle.bundlePath) so the icon
+// preference can update BitChord.icns and re-sign the installed bundle.
+JNIEXPORT jstring JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeBundlePath(
+    JNIEnv *env,
+    jobject thiz
+) {
+    (void)thiz;
+    NSString *path = NSBundle.mainBundle.bundlePath;
+    if (path.length == 0) return NULL;
+    const char *utf = path.UTF8String;
+    if (utf == NULL) return NULL;
+    return (*env)->NewStringUTF(env, utf);
+}
+
 // Returns [bandHeightPx, leadingEdgeMaxXPx, centerFromTopPx] in AWT logical points.
 JNIEXPORT jfloatArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeTitleBarMetrics(JNIEnv *env, jobject thiz) {
     (void)thiz;
