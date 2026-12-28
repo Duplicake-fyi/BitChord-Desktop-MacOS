@@ -69,13 +69,9 @@ sign-in behavior is preserved.
     relaunching; the shipped default ICNS is cached and restored when Dark is selected again;
   - clicking the expanded player's cover art toggles the lyrics panel (or returns from
     lyrics/queue to the main player);
-  - Liquid Glass backdrop shaders render at 38% resolution with stronger vibrancy,
-    specular edge highlights, top sheen and rounded-control edge refraction; scrolling
-    and player transitions stay responsive on Apple Silicon;
-    the material is refreshed every five seconds from AppKit's Reduce Transparency /
-    Increase Contrast flags and macOS's Liquid Glass tint preference (`NSGlassTintAmount`,
-    Clear/Tinted overrides) so Clear is more transparent, Tinted is denser, and Reduce
-    Transparency falls back to opaque surfaces without washing out chrome over bright art;
+  - Liquid Glass backdrop shaders keep the original stable material (25% resolution,
+    rounded-control refraction, no rectangle refraction) after the more aggressive glass
+    experiment was rolled back because it washed out rectangular chrome over album art;
   - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
     transform), and stored bounds larger than their monitor fall back to the centred
     1220×780 default so a window cannot reopen screen-sized;
@@ -114,26 +110,28 @@ sign-in behavior is preserved.
   blocked, the only fallback is manually pasting the `Cookie` header (YouTube Music) or
   `sp_dc` value (Spotify). BitChord no longer scans, decrypts, imports, launches or
   monitors other browsers, and no longer runs a headless Chromium Spotify token fallback.
-- **Fully automatic updater**:
+- **Automatic update checks with one-click install + Relaunch**:
   - `DesktopUpdateManager.service` is enabled on macOS; it checks the port repository's
     GitHub Releases API (`futura-technologies/BitChord-Desktop-MacOS`), never the upstream
     Windows/Linux updater flow;
   - it matches releases newer than the running version that contain an uploaded
     `BitChord-<version>-macos-arm64.dmg` asset, verifies the published size and SHA-256
-    digest, downloads under `~/Library/Caches/BitChord/updates`, verifies again while
-    staging, installs and relaunches without asking;
-  - the bundled `macos-update.sh` helper waits for BitChord to save and exit, mounts the
-    DMG read-only at a private mountpoint, verifies bundle identifier/executable/version,
-    copies the single `.app` beside the installed bundle, swaps atomically with a
-    rollback copy, launches through Launch Services with a readiness token, and removes
-    the backup only after the updated window acknowledges startup. Any verification or
-    mount failure leaves the installed app untouched; a missing acknowledgment keeps
-    the backup and logs `gui-confirmation-pending`;
-  - automatic updates are on by default and run at startup, when re-enabled, and every
-    six hours while BitChord stays open; incompatible or non-writable installations
-    still fall back to the update dialog with the verified DMG. Settings →
-    About/Updates exposes the toggle, manual checks, logs and the release page. The
-    repository must be public for unauthenticated GitHub API/release access to work.
+    digest, and caches the download under `~/Library/Caches/BitChord/updates`;
+  - automatic checks are on by default and run at startup, when re-enabled, and every
+    six hours while BitChord stays open. They only show the update popup; nothing is
+    downloaded or installed until the user clicks **Update now**;
+  - **Update now** downloads, verifies and prepares the bundled `macos-update.sh` helper
+    while BitChord keeps running. When preparation finishes the primary button changes
+    to **Relaunch**; clicking it saves and exits BitChord so the helper waits for exit,
+    mounts the DMG read-only at a private mountpoint, verifies bundle
+    identifier/executable/version, copies the single `.app` beside the installed bundle,
+    swaps atomically with a rollback copy, launches the new launcher directly with a
+    readiness token, and removes the backup only after the updated window acknowledges
+    startup. Any verification or mount failure leaves the installed app untouched; a
+    missing acknowledgment keeps the backup and logs `gui-confirmation-pending`;
+  - incompatible or non-writable installations fall back to the dialog with the verified
+    DMG. Settings → About/Updates exposes the toggle, manual checks, logs and the release
+    page. The repository must be public for unauthenticated GitHub API/release access.
 
 ## Disabled / stubbed on macOS
 
@@ -185,10 +183,9 @@ older SDK (14.2 for Temurin), so this project patches the packaged launcher to m
 again before signing in CI. This keeps macOS 13 compatibility while opting into Liquid
 Glass chrome on macOS 26+. Runtime AppKit measurement then aligns the Compose title-band
 to the actual traffic-light geometry. Compose's own Liquid Glass surfaces are enabled by
-default on macOS (still user-toggleable in Settings → Appearance). Their tint opacity,
-vibrancy, refraction and highlight strength adapt to the macOS Liquid Glass slider or
-Clear/Tinted choice (`NSGlassTintAmount` / `NSGlassDiffusionSetting`), and Reduce
-Transparency falls back to opaque surfaces.
+default on macOS (still user-toggleable in Settings → Appearance) and use the original
+stable refraction/vibrancy parameters; the later stronger-glass/adaptation experiment
+was reverted after it broke rectangular chrome.
 
 Other options researched if a deeper native window migration is ever wanted: Nucleus 3
 (`nucleusApplication`/`DecoratedWindow`, Tao backend), `compose-window-chrome`, VAqua 14,

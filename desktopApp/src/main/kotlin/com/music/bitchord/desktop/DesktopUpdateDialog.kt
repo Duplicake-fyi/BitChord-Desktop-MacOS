@@ -33,8 +33,8 @@ internal fun DesktopSettingsRows.updateSettingsRows(
     row("Current version", version, "release build") {
         DesktopSettingsRow("Current version", subtitle = version)
     }
-    toggle("Install updates automatically", "Check, download, verify, and install new releases in the background, then relaunch BitChord", auto, service::setAuto)
-    val busy = state.phase in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.INSTALLING)
+    toggle("Automatically check for updates", "Check for new BitChord releases in the background and show the update popup", auto, service::setAuto)
+    val busy = state.phase in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.PREPARING, UpdatePhase.INSTALLING)
     row("Check for Updates", "Last successful check", updateStatus(state), "download install stable preview upgrade") {
         val lastCheck = if (checked > 0) {
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(checked))
@@ -65,10 +65,11 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
     val release = state.release
     if (!visible || release == null) return
 
-    val busy = state.phase in setOf(UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.INSTALLING)
+    val busy = state.phase in setOf(UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.PREPARING, UpdatePhase.INSTALLING)
     val installing = state.phase == UpdatePhase.INSTALLING
+    val preparing = state.phase == UpdatePhase.PREPARING
     val manual = !service.canAutoInstall
-    val dismiss = { if (!installing) service.later() }
+    val dismiss = { if (!installing && !preparing) service.later() }
 
     DesktopDialogPanel(onDismiss = dismiss, maxWidth = 420, popup = true, dismissOnEscape = true) {
         Column(
@@ -90,7 +91,7 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                if (manual) service.installation.format.guidance else "Update now to enjoy the latest improvements.",
+                if (manual) service.installation.format.guidance else "Update now to download and install the new version, then relaunch when ready.",
                 style = MaterialTheme.typography.bodySmall,
                 color = DesktopSecondary,
                 textAlign = TextAlign.Center,
@@ -147,10 +148,23 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             when {
+                state.phase == UpdatePhase.RELAUNCH_READY -> Button(
+                    onClick = service::relaunch,
+                    modifier = Modifier.fillMaxWidth().height(49.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = DesktopForeground, contentColor = DesktopBackground),
+                ) { Text("Relaunch", style = MaterialTheme.typography.labelLarge) }
+                state.phase == UpdatePhase.PREPARING || state.phase == UpdatePhase.INSTALLING -> Button(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.fillMaxWidth().height(49.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = DesktopForeground, contentColor = DesktopBackground),
+                ) { Text(if (installing) "Relaunching…" else "Installing update…", style = MaterialTheme.typography.labelLarge) }
                 state.phase == UpdatePhase.READY -> Button(
                     onClick = {
                         when {
-                            service.canAutoInstall -> service.install(onExit)
+                            service.canAutoInstall -> service.startUpdate(onExit)
                             service.installation.format == UpdateFormat.MACOS_DMG -> service.openDownload()
                             else -> service.showDownload()
                         }
@@ -162,10 +176,7 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
                     Text(if (!service.canAutoInstall) when (service.installation.format) {
                         UpdateFormat.MACOS_DMG -> "Open downloaded DMG"
                         else -> "Show verified download"
-                    } else when (service.installation.format) {
-                        UpdateFormat.WINDOWS_SETUP, UpdateFormat.WINDOWS_PORTABLE -> "Update and Restart"
-                        else -> "Restart to Update"
-                    }, style = MaterialTheme.typography.labelLarge)
+                    } else "Relaunch", style = MaterialTheme.typography.labelLarge)
                 }
                 release.asset == null -> Button(
                     onClick = { DesktopExternalLinks.open(release.url) },
@@ -174,11 +185,21 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
                     colors = ButtonDefaults.buttonColors(containerColor = DesktopForeground, contentColor = DesktopBackground),
                 ) { Text("View release") }
                 !busy -> Button(
-                    onClick = service::download,
+                    onClick = {
+                        if (service.canAutoInstall) service.startUpdate(onExit)
+                        else service.download()
+                    },
                     modifier = Modifier.fillMaxWidth().height(49.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DesktopForeground, contentColor = DesktopBackground),
-                ) { Text(if (state.phase in setOf(UpdatePhase.FAILED, UpdatePhase.CANCELLED)) "Retry download" else "Download update") }
+                ) {
+                    Text(when {
+                        state.phase in setOf(UpdatePhase.FAILED, UpdatePhase.CANCELLED) ->
+                            if (service.canAutoInstall) "Retry update" else "Retry download"
+                        service.canAutoInstall -> "Update now"
+                        else -> "Download update"
+                    })
+                }
             }
             if (!installing) {
                 OutlinedButton(
@@ -199,7 +220,9 @@ internal fun updateStatus(state: DesktopUpdateState): String = when (state.phase
     UpdatePhase.DOWNLOADING -> "Downloading update…"
     UpdatePhase.VERIFYING -> "Verifying SHA-256…"
     UpdatePhase.READY -> "Download verified and ready."
-    UpdatePhase.INSTALLING -> "Preparing update and closing BitChord…"
+    UpdatePhase.PREPARING -> "Installing update…"
+    UpdatePhase.RELAUNCH_READY -> "Update installed. Relaunch to finish."
+    UpdatePhase.INSTALLING -> "Relaunching BitChord…"
     UpdatePhase.UP_TO_DATE -> "You are up to date."
     UpdatePhase.CANCELLED -> "Download cancelled. You can retry."
     UpdatePhase.FAILED -> state.error ?: "Update failed. Please retry."

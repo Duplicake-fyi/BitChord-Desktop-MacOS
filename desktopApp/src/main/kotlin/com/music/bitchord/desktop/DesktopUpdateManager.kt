@@ -5,11 +5,10 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal enum class UpdatePhase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, VERIFYING, READY, INSTALLING, UP_TO_DATE, CANCELLED, FAILED, UNSUPPORTED }
+internal enum class UpdatePhase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, VERIFYING, READY, PREPARING, RELAUNCH_READY, INSTALLING, UP_TO_DATE, CANCELLED, FAILED, UNSUPPORTED }
 internal data class DesktopUpdateState(
     val phase: UpdatePhase = UpdatePhase.IDLE,
     val release: DesktopUpdateChecker.Release? = null,
@@ -38,14 +37,15 @@ internal class DesktopUpdateService(
     private var job: Job? = null
     private var autoLoop: Job? = null
     private var generation = 0L
-    @Volatile private var exitHandler: (suspend () -> Unit)? = null
+    private var preparedUpdate: DesktopPreparedUpdate? = null
+    private var relaunchHandler: (suspend () -> Unit)? = null
     private val preferenceWrites = Mutex()
-    private val busy get() = state.value.phase in setOf(UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING, UpdatePhase.INSTALLING)
+    private val busy get() = state.value.phase in setOf(
+        UpdatePhase.CHECKING, UpdatePhase.DOWNLOADING, UpdatePhase.VERIFYING,
+        UpdatePhase.PREPARING, UpdatePhase.INSTALLING,
+    )
 
     private fun persist(write: () -> Unit) { scope.launch(Dispatchers.IO) { preferenceWrites.withLock { write() } } }
-
-    /** Registers the app's save-and-exit action so background updates can install unattended. */
-    fun setExitHandler(handler: suspend () -> Unit) { exitHandler = handler }
 
     fun setAuto(value: Boolean) {
         if (autoCheck.value == value) return
@@ -53,7 +53,7 @@ internal class DesktopUpdateService(
         persist { persistence.saveBoolean("updates_auto", value) }
         if (value) {
             startAutoLoop()
-            checkAutomatic(force = true, ignoreThrottle = true)
+            check(force = true, ignoreThrottle = true, notify = true)
         } else {
             autoLoop?.cancel()
             autoLoop = null
@@ -65,7 +65,7 @@ internal class DesktopUpdateService(
         autoLoop = scope.launch {
             while (isActive && autoCheck.value) {
                 delay(AUTO_CHECK_INTERVAL_MS)
-                if (autoCheck.value) checkAutomatic(force = true, ignoreThrottle = true)
+                if (autoCheck.value) check(force = true, ignoreThrottle = true, notify = true)
             }
         }
     }
@@ -88,7 +88,7 @@ internal class DesktopUpdateService(
                 .onFailure { DesktopTrackLog.log("updater: startup payload cleanup deferred: ${it.javaClass.simpleName}") }
         }
         if (autoCheck.value) {
-            checkAutomatic(force = true, ignoreThrottle = true)
+            check(force = true, ignoreThrottle = true, notify = true)
             startAutoLoop()
         } else {
             autoLoop?.cancel()
@@ -96,64 +96,9 @@ internal class DesktopUpdateService(
         }
     }
 
-    /** Fully automatic path: check, download, verify, install and relaunch without a prompt. */
+    /** Manual check from Settings; a newer release opens the update popup just like automatic checks. */
     fun checkNow() {
-        if (autoCheck.value) checkAutomatic(force = true, ignoreThrottle = true)
-        else check(force = true, notify = true)
-    }
-
-    @Synchronized fun checkAutomatic(force: Boolean = true, ignoreThrottle: Boolean = false) {
-        if (busy) return
-        if (!force && !ignoreThrottle && System.currentTimeMillis() - lastCheck.value < AUTO_CHECK_INTERVAL_MS) return
-        check(
-            force = force,
-            ignoreThrottle = ignoreThrottle,
-            notify = !(autoCheck.value && canAutoInstall),
-        )
-        val request = generation
-        scope.launch { continueAutomatic(request) }
-    }
-
-    private suspend fun continueAutomatic(request: Long) {
-        val checked = state.first {
-            request != generation || it.phase in setOf(
-                UpdatePhase.AVAILABLE, UpdatePhase.UP_TO_DATE, UpdatePhase.UNSUPPORTED,
-                UpdatePhase.FAILED, UpdatePhase.CANCELLED,
-            )
-        }
-        if (request != generation || checked.phase == UpdatePhase.UP_TO_DATE ||
-            checked.phase == UpdatePhase.FAILED || checked.phase == UpdatePhase.CANCELLED
-        ) return
-        if (checked.phase == UpdatePhase.UNSUPPORTED) {
-            if (checked.release != null) dialog.value = true
-            return
-        }
-        if (!autoCheck.value || !canAutoInstall || checked.release?.asset == null) {
-            dialog.value = true
-            return
-        }
-        val handler = exitHandler ?: run {
-            dialog.value = true
-            return
-        }
-        download()
-        val downloadRequest = generation
-        val downloaded = state.first {
-            downloadRequest != generation || it.phase in setOf(UpdatePhase.READY, UpdatePhase.FAILED, UpdatePhase.CANCELLED)
-        }
-        if (downloadRequest != generation || downloaded.phase != UpdatePhase.READY ||
-            downloaded.file == null || downloaded.hash == null
-        ) {
-            if (downloadRequest == generation && downloaded.phase == UpdatePhase.FAILED) dialog.value = true
-            return
-        }
-        if (!autoCheck.value) return
-        install(handler)
-        val installRequest = generation
-        val stopped = state.first {
-            installRequest != generation || it.phase == UpdatePhase.FAILED || it.phase == UpdatePhase.CANCELLED
-        }
-        if (installRequest == generation && stopped.phase == UpdatePhase.FAILED) dialog.value = true
+        check(force = true, ignoreThrottle = true, notify = true)
     }
 
     /** Serialize filesystem work across cancellation, and fence all publications by operation. */
@@ -219,21 +164,98 @@ internal class DesktopUpdateService(
         val release = state.value.release ?: return
         if (release.asset == null) return
         begin(DesktopUpdateState(UpdatePhase.DOWNLOADING, release)) { request ->
-            cleanCache()
-            DesktopUpdateDiskSpace.checkBeforeDownload(installation, directory, requireNotNull(release.asset).size)
-            var lastProgress = 0L
-            val file = downloader.download(release, directory) { received, total ->
-                val now = System.nanoTime()
-                if (received == total || now - lastProgress > 100_000_000) {
-                    publish(request, DesktopUpdateState(if (received == total) UpdatePhase.VERIFYING else UpdatePhase.DOWNLOADING, release, received, total))
-                    lastProgress = now
+            val (file, hash) = downloadVerified(request, release)
+            publish(request, DesktopUpdateState(UpdatePhase.READY, release, file = file, hash = hash))
+        }
+    }
+
+    private suspend fun downloadVerified(request: Long, release: DesktopUpdateChecker.Release): Pair<Path, String> {
+        cleanCache()
+        DesktopUpdateDiskSpace.checkBeforeDownload(installation, directory, requireNotNull(release.asset).size)
+        var lastProgress = 0L
+        val file = downloader.download(release, directory) { received, total ->
+            val now = System.nanoTime()
+            if (received == total || now - lastProgress > 100_000_000) {
+                publish(request, DesktopUpdateState(if (received == total) UpdatePhase.VERIFYING else UpdatePhase.DOWNLOADING, release, received, total))
+                lastProgress = now
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        val hash = DesktopUpdateDownloader.sha256(file)
+        currentCoroutineContext().ensureActive()
+        cleanCache(keep = file.parent)
+        return file to hash
+    }
+
+    /**
+     * The popup's primary action: download, verify and install/prepare the update. The
+     * prepared helper stays unarmed until [relaunch] is pressed, so the user sees a
+     * Relaunch button rather than the app exiting immediately.
+     */
+    @Synchronized fun startUpdate(onRelaunch: suspend () -> Unit) {
+        if (busy) return
+        val current = state.value
+        val release = current.release ?: return
+        if (release.asset == null) return
+        if (!canAutoInstall) {
+            download()
+            return
+        }
+        synchronized(this) {
+            runCatching { preparedUpdate?.abort() }
+            preparedUpdate = null
+            relaunchHandler = null
+        }
+        val reuseDownload = current.phase == UpdatePhase.READY && current.file != null && current.hash != null
+        begin(DesktopUpdateState(if (reuseDownload) UpdatePhase.PREPARING else UpdatePhase.DOWNLOADING, release, current.received, current.total, current.file, current.hash)) { request ->
+            val (file, hash) = if (reuseDownload) {
+                requireNotNull(current.file) to requireNotNull(current.hash)
+            } else {
+                downloadVerified(request, release).also { (downloaded, verified) ->
+                    publish(request, DesktopUpdateState(UpdatePhase.PREPARING, release, file = downloaded, hash = verified))
                 }
             }
             currentCoroutineContext().ensureActive()
-            val hash = DesktopUpdateDownloader.sha256(file)
-            currentCoroutineContext().ensureActive()
-            cleanCache(keep = file.parent)
-            publish(request, DesktopUpdateState(UpdatePhase.READY, release, file = file, hash = hash))
+            val prepared = try {
+                prepare(installation, file, hash, release.version)
+            } catch (failure: Throwable) {
+                DesktopUpdateDiagnostics.logPreflightFailure(installation.format, failure)
+                throw failure
+            }
+            if (request != generation) {
+                prepared.abort()
+                return@begin
+            }
+            synchronized(this) {
+                if (request != generation) {
+                    prepared.abort()
+                    return@begin
+                }
+                preparedUpdate = prepared
+                relaunchHandler = onRelaunch
+            }
+            publish(request, DesktopUpdateState(UpdatePhase.RELAUNCH_READY, release, file = file, hash = hash))
+        }
+    }
+
+    /** Completes a staged update: exits BitChord so the prepared helper swaps and relaunches it. */
+    @Synchronized fun relaunch() {
+        val current = state.value
+        val prepared = preparedUpdate ?: return
+        val onExit = relaunchHandler ?: return
+        if (current.phase != UpdatePhase.RELAUNCH_READY) return
+        begin(current.copy(phase = UpdatePhase.INSTALLING)) { _ ->
+            try {
+                currentCoroutineContext().ensureActive()
+                prepared.launch()
+                prepared.handoff()
+                DesktopUpdateDiagnostics.log(prepared.operation, "stage=shutdown-requested")
+                withContext(Dispatchers.Main) { onExit() }
+                error("Application shutdown did not complete. The update was aborted; see updater logs.")
+            } catch (failure: Throwable) {
+                DesktopUpdateDiagnostics.log(prepared.operation, "stage=shutdown-or-handoff-failed error=${failure.javaClass.simpleName}")
+                throw failure
+            } finally { prepared.abort() }
         }
     }
 
@@ -241,6 +263,11 @@ internal class DesktopUpdateService(
         if (state.value.phase == UpdatePhase.INSTALLING || !busy) return
         generation++
         job?.cancel()
+        synchronized(this) {
+            runCatching { preparedUpdate?.abort() }
+            preparedUpdate = null
+            relaunchHandler = null
+        }
         state.value = state.value.copy(phase = UpdatePhase.CANCELLED)
     }
 
@@ -313,8 +340,8 @@ internal class DesktopUpdateService(
 
 internal object DesktopUpdateManager {
     // Filesystem/package ownership probes run on a worker, never during first composition.
-    // macOS checks the port's GitHub releases, downloads and verifies the DMG, then opens it
-    // for the user to drag into Applications (replacing a running bundle is left to Finder).
+    // macOS checks the port's GitHub releases, shows the update popup, then downloads,
+    // stages and relaunches through the bundled helper after the user clicks Relaunch.
     val service: DesktopUpdateService? by lazy {
         DesktopUpdateService(UpdateInstallation.detect())
     }

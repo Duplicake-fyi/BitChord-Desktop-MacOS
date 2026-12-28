@@ -6306,11 +6306,7 @@ internal fun BitChordDesktopApp(
                                 }
                                 exitProcess(0)
                             }
-                            SideEffect { service.setExitHandler(updateExitHandler) }
-                            LaunchedEffect(service) {
-                                service.setExitHandler(updateExitHandler)
-                                service.startup()
-                            }
+                            LaunchedEffect(service) { service.startup() }
                             DesktopUpdateDialog(service, updateExitHandler)
                         }
                     DesktopDacVolumeHudOverlay()
@@ -8068,13 +8064,13 @@ private fun DesktopSidebar(
             Modifier.desktopLiquidGlass(
                 shape = RectangleShape,
                 area = DesktopBlurArea.APP_CHROME,
-                blurRadiusDp = 44f,
-                surfaceOpacity = if (DesktopTheme.isDark) 0.26f else 0.36f,
-                saturation = 1.34f,
-                contrast = 1.03f,
-                brightness = 0f,
-                lensMaxDp = 64f,
+                blurRadiusDp = 48f,
+                surfaceOpacity = if (DesktopTheme.isDark) 0.44f else 0.64f,
+                saturation = 1.12f,
+                contrast = 0.86f,
+                brightness = if (DesktopTheme.isDark) -0.03f else 0f,
                 useLens = false,
+                highlight = null,
                 shadow = null,
                 fallbackColor = sidebarColor,
             )
@@ -8104,13 +8100,13 @@ private fun DesktopSidebar(
             Modifier.background(DesktopBackground).desktopLiquidGlass(
                 shape = RectangleShape,
                 area = DesktopBlurArea.APP_CHROME,
-                blurRadiusDp = 72f,
-                surfaceOpacity = if (DesktopTheme.isDark) 0.28f else 0.40f,
-                saturation = 1.34f,
-                contrast = 1.03f,
-                brightness = 0f,
-                lensMaxDp = 64f,
+                blurRadiusDp = 140f,
+                surfaceOpacity = if (DesktopTheme.isDark) 0.46f else 0.66f,
+                saturation = 1.12f,
+                contrast = 0.80f,
+                brightness = if (DesktopTheme.isDark) -0.03f else 0f,
                 useLens = false,
+                highlight = null,
                 shadow = null,
                 fallbackColor = sidebarColor,
             )
@@ -12608,10 +12604,10 @@ private fun DesktopAlbumAppleTopBar(
                         shape = RectangleShape,
                         area = DesktopBlurArea.APP_CHROME,
                         blurRadiusDp = 12f,
-                        surfaceOpacity = if (isDark) 0.16f else 0.32f,
-                        lensMaxDp = 40f,
+                        surfaceOpacity = if (isDark) 0.22f else 0.52f,
                         useLens = false,
-                        backdropScrim = if (isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.22f),
+                        backdropScrim = if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.22f),
+                        highlight = null,
                         shadow = null,
                         fallbackColor = panelFill,
                         frostedFallbackAlpha = 0.73f,
@@ -13201,8 +13197,8 @@ internal fun Modifier.desktopBarGlass(
             shape = shape,
             area = area,
             blurRadiusDp = 8f,
-            surfaceOpacity = if (DesktopTheme.isDark) 0.24f else 0.32f,
-            lensMaxDp = 56f,
+            surfaceOpacity = if (DesktopTheme.isDark) 0.40f else 0.48f,
+            lensMaxDp = 48f,
             fallbackColor = DesktopBarGlass,
         )
     }
@@ -13254,8 +13250,8 @@ internal fun Modifier.desktopDialogGlass(
                 shape = shape,
                 area = area,
                 blurRadiusDp = 12f,
-                surfaceOpacity = if (isDark) 0.28f else 0.42f,
-                lensMaxDp = 32f,
+                surfaceOpacity = if (isDark) 0.44f else 0.64f,
+                lensMaxDp = 24f,
                 fallbackColor = DesktopBarGlass,
                 backdropScrim = scrim,
             )
@@ -13310,8 +13306,8 @@ internal fun Modifier.desktopMenuGlass(shape: Shape): Modifier {
             shape = shape,
             area = DesktopBlurArea.MENUS_POPUPS,
             blurRadiusDp = 12f,
-            surfaceOpacity = if (DesktopTheme.isDark) 0.26f else 0.36f,
-            lensMaxDp = 40f,
+            surfaceOpacity = if (DesktopTheme.isDark) 0.48f else 0.58f,
+            lensMaxDp = 32f,
             fallbackColor = DesktopBarGlass,
             frostedFallbackAlpha = DesktopMenuGlassStyle.TINT_ALPHA,
             frostedBlurRadiusDp = DesktopMenuGlassStyle.BLUR_RADIUS_DP.toFloat(),
@@ -13411,7 +13407,7 @@ internal fun Modifier.desktopFrosted(
     scrim: Color = Color.Transparent,
 ): Modifier {
     val haze = LocalDesktopHaze.current
-    if (haze == null || !allowBlur || DesktopMacAppearance.snapshot.reduceTransparency) {
+    if (haze == null || !allowBlur) {
         return this.background(edge.dissolve(opaque, fade) ?: SolidColor(opaque))
     }
     val dissolve = edge.dissolve(DesktopTheme.palette.chromeSurface, fade)

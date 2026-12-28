@@ -98,8 +98,8 @@ class DesktopUpdateServiceTest {
         }
     }
 
-    @Test fun fullyAutomaticUpdateDownloadsAndInvokesPrepareWithoutPromptingFirst() = runBlocking {
-        val dir = Files.createTempDirectory("updater-auto")
+    @Test fun startupShowsPopupAndWaitsForUpdateButtonBeforeDownloading() = runBlocking {
+        val dir = Files.createTempDirectory("updater-popup")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val persistence = DesktopPersistence()
         val savedAuto = persistence.boolean("updates_auto", true)
@@ -110,15 +110,15 @@ class DesktopUpdateServiceTest {
                 val asset = requireNotNull(candidate.asset)
                 candidate.copy(asset = asset.copy(
                     name = "BitChord-1.8.4-windows-x64-setup.exe",
-                    url = asset.url.replace("-linux-x86_64.AppImage", "-windows-x64-setup.exe"),
+                    url = asset.url.replace("-linux-x86_64-AppImage", "-windows-x64-setup.exe").replace("-linux-x86_64.AppImage", "-windows-x64-setup.exe"),
                 ))
             }
+            var downloads = 0
             var prepareCalls = 0
-            var exitCalls = 0
             val service = DesktopUpdateService(
                 UpdateInstallation(UpdateFormat.WINDOWS_SETUP),
                 discover = { _, _ -> setupRelease },
-                downloader = DesktopUpdateDownloader { ByteArrayInputStream(content) },
+                downloader = DesktopUpdateDownloader { downloads++; ByteArrayInputStream(content) },
                 persistence = persistence,
                 scope = scope,
                 directory = dir,
@@ -127,20 +127,68 @@ class DesktopUpdateServiceTest {
                     error("automatic fixture preparation failure")
                 },
             )
-            service.setExitHandler { exitCalls++ }
             service.startup()
-            val failed = withTimeout(5000) { service.state.first { it.phase == UpdatePhase.FAILED } }
-            assertTrue(failed.error.orEmpty().contains("automatic fixture"))
-            assertEquals(1, prepareCalls, "Automatic flow must download and prepare without user action")
-            assertEquals(0, exitCalls)
-            assertTrue(
-                withTimeout(5000) { service.dialog.first { it } },
-                "Only a failure during unattended installation should surface the dialog",
-            )
+            withTimeout(5000) { service.state.first { it.phase == UpdatePhase.AVAILABLE } }
+            assertTrue(withTimeout(5000) { service.dialog.first { it } }, "Startup must show the update popup")
+            assertEquals(0, downloads, "Startup discovery must not start downloading before the user clicks")
+            assertEquals(0, prepareCalls)
         } finally {
             scope.cancel()
             persistence.saveBoolean("updates_auto", savedAuto)
             persistence.saveString("updates_last_success", savedLast)
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun updateButtonDownloadsAndStagesBeforeShowingRelaunch() = runBlocking {
+        val dir = Files.createTempDirectory("updater-staged")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val setupRelease = release().let { candidate ->
+                val asset = requireNotNull(candidate.asset)
+                candidate.copy(asset = asset.copy(
+                    name = "BitChord-1.8.4-windows-x64-setup.exe",
+                    url = asset.url.replace("-linux-x86_64.AppImage", "-windows-x64-setup.exe"),
+                ))
+            }
+            val localCheck = Files.createTempDirectory("updater-startup")
+            var prepareCalls = 0
+            val operation = Files.createDirectory(dir.resolve("fake-operation"))
+            val service = DesktopUpdateService(
+                UpdateInstallation(UpdateFormat.WINDOWS_SETUP),
+                discover = { _, _ -> setupRelease },
+                downloader = DesktopUpdateDownloader { ByteArrayInputStream(content) },
+                scope = scope,
+                directory = localCheck,
+                prepare = { _, _, _, _ ->
+                    prepareCalls++
+                    DesktopPreparedUpdate(
+                        operation,
+                        listOf("/bin/sh", "-c", "printf 'armed\\n' > \"$1/armed\"; sleep 1", "sh", operation.toString()),
+                        mutableListOf(),
+                    )
+                },
+            )
+            service.check()
+            withTimeout(5000) { service.state.first { it.phase == UpdatePhase.AVAILABLE } }
+            var exitCalls = 0
+            service.startUpdate { exitCalls++ }
+            val staged = withTimeout(5000) { service.state.first { it.phase == UpdatePhase.RELAUNCH_READY } }
+            assertEquals(1, prepareCalls)
+            assertEquals(0, exitCalls, "Staging must not exit until the Relaunch button is pressed")
+            assertFalse(Files.exists(operation.resolve("armed")), "Prepared helper must stay unarmed before Relaunch")
+            assertNotNull(staged.file)
+            assertNotNull(staged.hash)
+
+            service.relaunch()
+            withTimeout(5000) {
+                while (!operation.resolve("armed").toFile().exists()) delay(20)
+            }
+            val failed = withTimeout(5000) { service.state.first { it.phase == UpdatePhase.FAILED } }
+            assertTrue(failed.error.orEmpty().contains("shutdown"))
+            assertEquals(1, exitCalls)
+        } finally {
+            scope.cancel()
             dir.toFile().deleteRecursively()
         }
     }

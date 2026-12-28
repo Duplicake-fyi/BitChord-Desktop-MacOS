@@ -166,24 +166,17 @@ if [ "$skip_launch" = "1" ]; then
 fi
 launcher="$current/Contents/MacOS/BitChord"
 progress 'launching-updated-app'
-/bin/open -n "$current" \
-    --env "BITCHORD_UPDATE_READY_FILE=$ready" \
-    --env "BITCHORD_UPDATE_TOKEN=$token" \
-    --env "BITCHORD_UPDATE_EXPECTED_VERSION=$version" \
-    --env "BITCHORD_UPDATE_EXPECTED_LAUNCHER=$launcher" \
-    >> "$operation/launch.log" 2>&1 || {
-        /bin/mv "$current" "$operation/failed.app" 2>/dev/null || true
-        if /bin/mv "$backup" "$current"; then
-            installed=0; moved_old=0
-            /bin/rm -rf "$operation/failed.app" 2>/dev/null || true
-            /bin/open -n "$current" >> "$operation/launch.log" 2>&1 || true
-            finish 'relaunch-failed; previous bundle restored' 1
-        fi
-        finish 'relaunch-failed; backup preserved' 1
-    }
-log 'relaunch-requested'
+# Launch the new launcher directly (with the readiness handshake in its environment)
+# instead of going through Launch Services, which can race the old app's teardown and
+# leave a stale Dock/window registration. The executable still registers with AppKit.
+BITCHORD_UPDATE_READY_FILE="$ready" BITCHORD_UPDATE_TOKEN="$token" \
+    BITCHORD_UPDATE_EXPECTED_VERSION="$version" BITCHORD_UPDATE_EXPECTED_LAUNCHER="$launcher" \
+    "$launcher" </dev/null >> "$operation/launch.log" 2>&1 &
+launched=$!
+log "relaunch-requested pid=$launched"
 progress 'waiting-for-updated-window'
 count=0
+dead=0
 while [ "$count" -lt "$startup_polls" ]; do
     if regular "$ready" && [ "$(wc -c < "$ready" 2>/dev/null || printf 9999)" -le 1024 ] &&
         grep -Fqx -- "token=$token" "$ready" && grep -Fqx -- "version=$version" "$ready" &&
@@ -199,6 +192,24 @@ while [ "$count" -lt "$startup_polls" ]; do
                 finish 'success-gui-confirmed' 0
             fi ;;
         esac
+    fi
+    if alive "$launched"; then
+        dead=0
+    else
+        dead=$((dead + 1))
+        if [ "$dead" -ge 3 ]; then
+            /bin/mv "$current" "$operation/failed.app" 2>/dev/null || finish 'relaunch-exited; backup preserved' 1
+            if /bin/mv "$backup" "$current"; then
+                installed=0; moved_old=0
+                /bin/rm -rf "$operation/failed.app" 2>/dev/null || true
+                if [ -x "$current/Contents/MacOS/BitChord" ]; then
+                    "$current/Contents/MacOS/BitChord" </dev/null >> "$operation/launch.log" 2>&1 &
+                    log "previous-version-relaunch-requested pid=$!"
+                fi
+                finish 'relaunch-exited; previous bundle restored' 1
+            fi
+            finish 'relaunch-exited; backup preserved' 1
+        fi
     fi
     sleep "$pause"
     count=$((count + 1))
