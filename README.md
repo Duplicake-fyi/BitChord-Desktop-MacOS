@@ -1,199 +1,59 @@
-> [!IMPORTANT]
-> **This is NOT the original BitChord Desktop Revived project.** This repository is an unofficial **macOS (Apple Silicon) port** by [Duplicake-fyi](https://github.com/Duplicake-fyi). The original BitChord Desktop Revived is still actively developed by Bntagaaa at **[github.com/Bntagaaa/BitChord-Desktop-Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived)** — go there for Windows/Linux builds, Android, upstream features, and official releases.
->
-> This macOS port is an independent follow-up created entirely by AI (DeepSeek), with no human coding work, by taking the original source code as input. It is not known whether the original project used AI. If you do not want to use an AI-created app, that is completely fine—please just do not use this app. See [PORTING-MACOS.md](PORTING-MACOS.md) for details and limitations.
+# BitChord Desktop for macOS (Apple Silicon)
 
-<div align="center">
-
-<img width="1920" height="1080" alt="Dekstop (2)" src="https://github.com/user-attachments/assets/24ecc1e7-9a61-4199-81e4-cee8422c1081" />
-
-
-
-<br>
-<br>
-<br>
-
-<h1><img width="577" height="41"
-     alt="BitChord Desktop Revived - YouTube Music Desktop App for macOS (Apple Silicon)"
-     src="https://github.com/user-attachments/assets/dc498e1b-f9c7-4d0d-a173-a4669c193e9c" /></h1>
-
-
-**A desktop Youtube Music Client, with aesthetics inspired by Apple Music.**
-
-**BitChord Desktop Revived** is a modern YouTube Music desktop app. This repository is the unofficial **macOS (Apple Silicon) port** of [BitChord Desktop Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived), maintained by [Duplicake-fyi](https://github.com/Duplicake-fyi) at https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS. It brings the Liquid Glass interface, YouTube Music streaming, lyrics, queue, and offline features to macOS 13+ on arm64. The Windows and Linux desktop targets are not maintained in this port.
-
-
-<br/>
+BitChord Desktop for macOS is an unofficial port of [BitChord Desktop Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived) to macOS 13+ on Apple Silicon. It is a YouTube Music desktop client with a Liquid Glass interface, synced lyrics, queue control and offline downloads.
 
 [![Latest release](https://img.shields.io/github/v/release/Duplicake-fyi/BitChord-Desktop-MacOS?style=for-the-badge&labelColor=0d1117)](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases)
-[![License](https://img.shields.io/github/license/Bntagaaa/BitChord-Desktop-Revived?style=for-the-badge&labelColor=0d1117)](LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/Duplicake-fyi/BitChord-Desktop-MacOS/total?style=for-the-badge&labelColor=0d1117)](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases)
-[![Join Our Discord Server](https://img.shields.io/badge/JOIN%20OUR-DISCORD%20SERVER-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/YqCYWg4aMx)
+[![License](https://img.shields.io/badge/license-GPLv3-blue?style=for-the-badge&labelColor=0d1117)](LICENSE)
 
-
-
-[**Downloads**](#downloads) · [**Features**](#features) · [**Build**](#building-from-source) · [**Credits**](#credits--upstream)
-
-</div>
+<img width="1920" height="1080" alt="BitChord Desktop for macOS screenshot" src="https://github.com/user-attachments/assets/24ecc1e7-9a61-4199-81e4-cee8422c1081" />
 
 > [!IMPORTANT]
-> BitChord Desktop Revived is an unofficial fork of the original BitChord desktop app. I maintain and release Revived independently. I don’t collaborate with the teams behind other BitChord forks and am not affiliated with them. The credits in this README acknowledge specific code or ideas used in Revived. You can find builds I publish for Revived on the GitHub Releases page.
+> **This is not the original BitChord Desktop Revived project.** This repository is an unofficial macOS port by [Duplicake-fyi](https://github.com/Duplicake-fyi). The upstream project is actively developed by Bntagaaa at [github.com/Bntagaaa/BitChord-Desktop-Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived); go there for Windows and Linux builds, Android, upstream features and official releases. This port was created with AI assistance (DeepSeek) from the upstream source code and has no human-written code. See [PORTING-MACOS.md](PORTING-MACOS.md) for details and limitations.
 
-> For Android version Download it Here [BitChord Android Connect](https://github.com/Bntagaaa/BitChord-Android-Connect/releases).
+## Download
 
-<div align="center">
+Download the latest macOS arm64 DMG from the [Releases page](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases).
 
-<h2 id="features">✨ Highlights</h2>
+The build is ad-hoc signed and not notarized. On first launch, right-click the app and choose **Open** if Gatekeeper blocks it, or run:
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
+```bash
+xattr -dr com.apple.quarantine /Applications/BitChord.app
+```
 
-#### 🎵 Playback & Audio
-- **YouTube Music streaming** — search, browse, and play music directly from YouTube Music.
-- **Lossless & Bit-Perfect audio** — enjoy FLAC and ALAC from supported module sources, with **WASAPI Exclusive**, **ASIO**, DSP bypass, and optional 100% volume lock on Windows.
-- **4-Stem Karaoke mode** — sing along with real-time stem separation, mid-track toggling, and Cross Control active-device sync.
-- **Next-Generation AutoMix** — AI-assisted beat and vocal analysis for intelligent song transitions.
-- **Gapless playback & Crossfade** — seamless transitions between tracks.
-- **Advanced audio controls** — equalizer, dedicated Windows Audio Configuration, and customizable audio output.
-- **Music Videos** — switch smoothly between audio and music video playback, including live video in the mini-player.
-- **10x Faster Offline Downloads** — powered by an OkHttp bounded-range download engine with automatic re-resolution, offline artwork caching, and instant offline playlists.
-- **Local music library** — play and organize music stored on your device, including embedded ID3v2 lyrics.
-- **Best Part** — jump directly to the most replayed section of a song.
+## Highlights
 
-#### 🔗 Connectivity & Synchronization
-- **Cross Control** — remotely control and transfer playback, music video switches, and active-device karaoke between desktop and Android using [BitChord Android Connect](https://github.com/Bntagaaa/BitChord-Android-Connect).
-- **Secure device pairing** — encrypted communication, automatic discovery, PIN and QR pairing.
-- **Google Drive Backup & Restore** — synchronize listening history, statistics, and Replay data across desktop and Android clients using BitChord Android Connect.
-- **Local Backup & Restore** — export and import your data through portable JSON files.
-- **Google account integration** — access personalized YouTube Music content.
-- **Spotify integration** — access your Spotify library and import playlists.
-- **Discord Rich Presence** — share your current listening activity with live preview.
-- **ListenBrainz & Custom Scrobbling** — track your listening activity with ListenBrainz and custom ListenBrainz-compatible servers.
-- **Extensible module sources** — customize supported music sources and integrations.
+- YouTube Music streaming with search, library, playlists, queue and local files.
+- Liquid Glass interface with light and dark themes, animated artwork, fullscreen layouts and a floating mini-player.
+- Synchronized lyrics with word-level animation, translation and romanization.
+- Offline downloads with artwork caching and offline playlists.
+- Equalizer, gapless playback, crossfade and AutoMix transitions.
+- BitChord Replay listening statistics, Discord Rich Presence, ListenBrainz scrobbling, Spotify import and Google Drive backup.
+- Cross Control with [BitChord Android Connect](https://github.com/Bntagaaa/BitChord-Android-Connect/releases), plus native macOS media keys and Dock behavior.
 
-    </td>
-    <td width="50%" valign="top">
+Windows and Linux targets are not maintained in this port. Android builds live in the upstream [BitChord Android Connect releases](https://github.com/Bntagaaa/BitChord-Android-Connect/releases).
 
-#### 🎨 Design & Listening Experience
-- **Liquid Glass & Apple Music-inspired UI** — refined desktop design featuring Liquid Glass backdrop shaders, Minimal Glass modals, floating top bars, and a redesigned sidebar with ambient edge glow.
-- **System Accent & Adaptive Colors** — OS system accent color integration, Windows Mica sidebar tinting, and animated collection backdrop washes.
-- **Immersive Artist Motion** — animated artist backgrounds, adaptive colors, and artist wordmarks.
-- **Animated album artwork & Spotify Canvas** — bring your music to life with motion visuals (with optional Canvas toggle).
-- **Advanced synchronized lyrics** — timed YouTube Music lyrics, animated word-level cascade, held-note bloom, gap dot pulse, translation, and romanization.
-- **Classic & Centered Player layouts** — customize your fullscreen listening experience with interactive layout previews.
-- **Dynamic mesh gradients** — immersive backgrounds generated from artwork colors.
-- **Floating Mini-Player** — compact controls with expandable track scrubbing, live video, lyrics, and queue access.
-- **Picture-in-Picture** — enjoy supported music visuals while using other applications.
-- **Appearance customization** — light and dark themes, typography, blur, and visual effects.
+## Build from source
 
-#### 💻 Desktop & Library Experience
-- **Designed for Windows & Linux** — desktop-focused layouts, native Windows caption/Mica, and native Linux immersive window controls (with optional OS system title bar).
-- **Customizable Home & Learned Top Picks** — personalize Home sections and get smarter recommendations, Radio, and Supermix.
-- **BitChord Replay** — explore listening history, top songs, artists, albums, genres, and statistics.
-- **Song Credits & Artist Picker** — view YouTube stats, release dates, and full song credits, and pick which credited artist to open.
-- **Organized music library** — dedicated All Playlists view, playlist search filtering, library-only search filter, albums, artists, and subscriptions.
-- **Quick Search & Shortcuts** — instantly find music with `Ctrl+K` and view shortcuts with `Ctrl+/`.
-- **Smooth Scrolling & Native Media Controls** — physics-based mouse-wheel scrolling, precision touchpad support, and OS media controls.
-- **Unified Video Engine** — shared rendering architecture for animated artwork, Canvas, music videos, and Picture-in-Picture.
-- **Smart Memory Management** — adaptive cache management, shared blur caching, and native resource optimizations.
-- **Free & Open Source** — transparent, community-driven development under GPLv3.
-
-    </td>
-  </tr>
-</table>
-
-</div>
-
-<div align="center">
-<h2 id="downloads">Download BitChord Desktop for macOS</h2>
-
-[**Download BitChord Desktop for macOS arm64**](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases)
-
-The macOS build is ad-hoc signed and not notarized. Requires macOS 13+ on Apple Silicon. On first launch, right-click the app and choose **Open** if Gatekeeper blocks it, or run `xattr -dr com.apple.quarantine /Applications/BitChord.app`.
-
-Looking for Windows or Linux? Those builds are published by the upstream [BitChord Desktop Revived releases](https://github.com/Bntagaaa/BitChord-Desktop-Revived/releases).
-
-**Note:** For the Android APK, download it from [BitChord Android Connect](https://github.com/Bntagaaa/BitChord-Android-Connect/releases).
-
-
-</div>
-
-</div>
-<div align="center">
-
-<h2 id="building-from-source">⚙️ Build from source</h2>
-
-</div>
-
-**Requirements:** macOS 13+ on Apple Silicon, Java 21 (Temurin recommended), CMake, Ninja, and Git.
+Requirements: macOS 13+ on Apple Silicon, Java 21 (Temurin recommended), CMake, Ninja and Git.
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
-./gradlew :desktopApp:run "-Pbitchord.version=1.8.0"
+./gradlew :desktopApp:run "-Pbitchord.version=1.11.2"
 ```
 
-Package a DMG with `./gradlew :desktopApp:packageDmg "-Pbitchord.version=1.8.0"`. See [PORTING-MACOS.md](PORTING-MACOS.md) for full local build and signing steps.
+Package a DMG with `./gradlew :desktopApp:packageDmg "-Pbitchord.version=1.11.2"`. Full local build and signing steps are in [PORTING-MACOS.md](PORTING-MACOS.md).
 
-</div>
-<div align="center">
+## Credits and license
 
-<h2 id="credits--upstream">📜 Credits and license</h2>
+BitChord Desktop for macOS is distributed under the [GNU General Public License v3.0](LICENSE), matching the upstream project. Original copyright notices and license terms remain in effect.
 
-</div>
+- [BitChord](https://github.com/kushagrasinghx/BitChord) by [@kushagrasinghx](https://github.com/kushagrasinghx) is the original open-source project that provides the core playback engine and app architecture.
+- [BitChord Desktop Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived) by Bntagaaa is the upstream desktop project this port is based on.
+- [BitChord-PC-Continued](https://github.com/jackychan4891/BitChord-PC-Continued) by [@jackychan4891](https://github.com/jackychan4891) contributed Apple Music artist-motion and playback code adapted upstream.
 
-**BitChord Desktop — Revived** is an independent, community-maintained continuation of the original BitChord desktop application, built upon the work of the open-source community.
+Ported and maintained by [Duplicake-fyi](https://github.com/Duplicake-fyi).
 
-### Original Project
+## Disclaimer
 
-Special thanks to **[@kushagrasinghx](https://github.com/kushagrasinghx)**, the original creator of [BitChord](https://github.com/kushagrasinghx/BitChord), and all upstream contributors for building the foundation that made this project possible.
-
-BitChord Desktop — Revived preserves the original project's core architecture while introducing desktop-focused improvements, the Visual Astra interface, and additional features for Windows and Linux.
-
-### Acknowledgements
-
-We would also like to recognize the following projects and their contributors:
-
-- **[BitChord](https://github.com/kushagrasinghx/BitChord)** — The original open-source project providing the core playback engine, music integrations, and application architecture.
-- **[BitChord-PC-Continued](https://github.com/jackychan4891/BitChord-PC-Continued)** — Maintained by [@jackychan4891](https://github.com/jackychan4891) and its contributors. Portions of its Apple Music artist-motion implementation, including artwork metadata handling, HLS video selection, and playback improvements, have been adapted for Revived. See [PR #71](https://github.com/Bntagaaa/BitChord-Desktop-Revived/pull/71).
-- **The open-source community** — Everyone who contributes code, reports issues, tests builds, or helps improve the project.
-
-We sincerely appreciate the work and dedication of all developers whose contributions continue to make BitChord better.
-
-<div align="center">
-
-<h2 id="features">Lisence</h2>
-<div align="center">
-
-<div align="left">
-BitChord Desktop — Revived is distributed under the **[GNU General Public License v3.0](https://github.com/Bntagaaa/BitChord-Desktop-Revived/blob/main/LICENSE)**.
-
-This project builds upon GPL-licensed source code from the original BitChord repository and compatible community forks. Original copyright notices and applicable license terms remain in effect.
-
-You are free to use, study, modify, and redistribute the GPL-covered source code under the terms of the license. Distributed modifications must comply with the applicable GPL requirements.
-
-Third-party libraries, fonts, artwork, and other assets may be subject to their own licenses and usage restrictions.
-
-<div align="left">
-
-<div align="center">
-<h2 id="features">Star History</h2>
-
-<a href="https://www.star-history.com/?repos=bntagaaa%2Fbitchord-desktop-revived&type=timeline&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=bntagaaa/bitchord-desktop-revived&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=bntagaaa/bitchord-desktop-revived&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=bntagaaa/bitchord-desktop-revived&type=date&legend=top-left" />
- </picture>
-</a>
-
-<div align="center">
-<h2 id="features">Disclaimer & Legal Notice</h2>
-<div align="left">
-
-BitChord is an independent, community-driven third-party audio player and client. It is **not** associated with Google LLC, YouTube Music, Deezer, Telegram, or any of their parent companies.
-
-* **No Media Hosting:** BitChord does not host, upload, or store copyrighted music files. It operates strictly as an interface to scan local device storage or stream media directly from public, public-facing, or user-authenticated APIs.
-* **Fair Use & API Usage:** This software is created solely for personal research, educational, and fair-use purposes. The user is entirely responsible for ensuring their usage aligns with their local copyright laws and YouTube Terms of Service.
-* **No Ad-Blocking Guarantee:** While BitChord focuses on providing a clean listening environment, it does not guarantee permanent bypasses or modifications to commercial third-party platform conditions.
-* **Copyleft:** BitChord is free software under the GPLv3. The license does not let anyone forbid others from selling or redistributing copies, but any distribution must come with the Corresponding Source under the same license
+BitChord is an independent, community-driven third-party client. It is not associated with Google LLC, YouTube Music, Deezer, Telegram or their parent companies. It does not host, upload or store copyrighted music; it streams from public or user-authenticated APIs. Usage is at your own risk and must comply with your local copyright laws and YouTube Terms of Service. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute.
