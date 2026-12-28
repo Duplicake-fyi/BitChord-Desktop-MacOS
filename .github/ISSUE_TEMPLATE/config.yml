@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/Bntagaaa/BitChord-Desktop-Revived/issues
     about: Report Windows, Linux, Android or upstream feature issues here.
   - name: Security vulnerability
-    url: https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/security/advisories/new
+    url: https://github.com/team-duplicake/BitChord-Desktop-MacOS/security/advisories/new
     about: Report security issues privately. See SECURITY.md.

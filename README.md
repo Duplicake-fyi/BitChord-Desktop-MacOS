@@ -2,8 +2,8 @@
 
 BitChord Desktop for macOS is an unofficial port of [BitChord Desktop Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived) to macOS 13+ on Apple Silicon. It is a YouTube Music desktop client with a Liquid Glass interface, synced lyrics, queue control and offline downloads.
 
-[![Latest release](https://img.shields.io/github/v/release/Duplicake-fyi/BitChord-Desktop-MacOS?style=for-the-badge&labelColor=0d1117)](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases)
-[![Downloads](https://img.shields.io/github/downloads/Duplicake-fyi/BitChord-Desktop-MacOS/total?style=for-the-badge&labelColor=0d1117)](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases)
+[![Latest release](https://img.shields.io/github/v/release/team-duplicake/BitChord-Desktop-MacOS?style=for-the-badge&labelColor=0d1117)](https://github.com/team-duplicake/BitChord-Desktop-MacOS/releases)
+[![Downloads](https://img.shields.io/github/downloads/team-duplicake/BitChord-Desktop-MacOS/total?style=for-the-badge&labelColor=0d1117)](https://github.com/team-duplicake/BitChord-Desktop-MacOS/releases)
 [![License](https://img.shields.io/badge/license-GPLv3-blue?style=for-the-badge&labelColor=0d1117)](LICENSE)
 
 <img width="1920" height="1080" alt="BitChord Desktop for macOS screenshot — YouTube Music desktop client with Liquid Glass interface" src="https://github.com/user-attachments/assets/24ecc1e7-9a61-4199-81e4-cee8422c1081" />
@@ -13,7 +13,7 @@ BitChord Desktop for macOS is an unofficial port of [BitChord Desktop Revived](h
 
 ## Download BitChord for macOS
 
-Download the latest macOS arm64 DMG from the [Releases page](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases).
+Download the latest macOS arm64 DMG from the [Releases page](https://github.com/team-duplicake/BitChord-Desktop-MacOS/releases).
 
 The build is ad-hoc signed and not notarized. On first launch, right-click the app and choose **Open** if Gatekeeper blocks it, or run:
 

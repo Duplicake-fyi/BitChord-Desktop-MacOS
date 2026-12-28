@@ -99,7 +99,7 @@ internal object DesktopUpdateChecker {
     }
 
     const val REPOSITORY = "Bntagaaa/BitChord-Desktop-Revived"
-    const val MACOS_REPOSITORY = "Duplicake-fyi/BitChord-Desktop-MacOS"
+    const val MACOS_REPOSITORY = "team-duplicake/BitChord-Desktop-MacOS"
     private val officialRepositories = setOf(REPOSITORY, MACOS_REPOSITORY)
 
     private fun repositoryForPath(path: String, section: String): String? {
