@@ -70,12 +70,12 @@ sign-in behavior is preserved.
   - clicking the expanded player's cover art toggles the lyrics panel (or returns from
     lyrics/queue to the main player);
   - Liquid Glass backdrop shaders render at 38% resolution with stronger vibrancy,
-    specular edge highlights, top sheen and edge refraction (including rectangular sidebar
-    and bar panes); scrolling and player transitions stay responsive on Apple Silicon;
+    specular edge highlights, top sheen and rounded-control edge refraction; scrolling
+    and player transitions stay responsive on Apple Silicon;
     the material is refreshed every five seconds from AppKit's Reduce Transparency /
     Increase Contrast flags and macOS's Liquid Glass tint preference (`NSGlassTintAmount`,
-    Clear/Tinted overrides) so Clear is almost pure refractive glass, Tinted is denser,
-    and Reduce Transparency falls back to opaque surfaces;
+    Clear/Tinted overrides) so Clear is more transparent, Tinted is denser, and Reduce
+    Transparency falls back to opaque surfaces without washing out chrome over bright art;
   - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
     transform), and stored bounds larger than their monitor fall back to the centred
     1220×780 default so a window cannot reopen screen-sized;

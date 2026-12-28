@@ -11,7 +11,6 @@ package com.music.bitchord.desktop.backdrop.effects
 
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
@@ -110,8 +109,6 @@ private val BackdropEffectScope.cornerRadii: FloatArray?
                 bottomLeft.fastCoerceAtMost(maxRadius)
             )
         }
-
-        RectangleShape -> floatArrayOf(0f, 0f, 0f, 0f)
 
         else -> null
     }

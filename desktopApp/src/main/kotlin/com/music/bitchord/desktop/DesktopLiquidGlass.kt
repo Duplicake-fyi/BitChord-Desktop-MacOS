@@ -134,7 +134,7 @@ internal fun Modifier.desktopLiquidGlass(
     shape: Shape = RectangleShape,
     area: DesktopBlurArea = DesktopBlurArea.APP_CHROME,
     blurRadiusDp: Float = 8f,
-    surfaceOpacity: Float = if (DesktopTheme.isDark) 0.18f else 0.26f,
+    surfaceOpacity: Float = if (DesktopTheme.isDark) 0.24f else 0.34f,
     saturation: Float = 1f + 0.5f * LIQUID_VIBRANCY,
     contrast: Float = 1f,
     brightness: Float = 0f,
@@ -216,8 +216,7 @@ internal fun Modifier.desktopLiquidGlass(
     val lensAmountPx = with(density) { (LIQUID_LENS_AMOUNT * lensMaxDp).dp.toPx() } *
         LIQUID_RESOLUTION_SCALE * glassAdaptation.lensScale
     val surfaceTintColor = if (isDark) Color(0xFF0B0B0D) else Color(0xFFFBFBFD)
-    val lensShapeSupported = shape is CornerBasedShape || shape === RectangleShape
-    val applyLens = useLens && lensShapeSupported && glassAdaptation.lensScale > 0.01f
+    val applyLens = useLens && shape is CornerBasedShape && glassAdaptation.lensScale > 0.01f
     val shapeProvider = remember(shape) { { shape } }
     val effectsLambda = remember<BackdropEffectScope.() -> Unit>(
         brightness,
@@ -253,7 +252,7 @@ internal fun Modifier.desktopLiquidGlass(
             }
         }
     }
-    val sheenStrength = (if (isDark) 0.13f else 0.24f) * glassAdaptation.highlightScale
+    val sheenStrength = (if (isDark) 0.08f else 0.16f) * glassAdaptation.highlightScale
     val onDrawSurfaceLambda = remember<DrawScope.() -> Unit>(
         backdropScrim,
         surfaceTintColor,
@@ -515,7 +514,7 @@ internal fun Modifier.desktopPipLiquidGlass(
             shape = shape,
             area = DesktopBlurArea.APP_CHROME,
             blurRadiusDp = 10f,
-            surfaceOpacity = if (isDark) 0.20f else 0.28f,
+            surfaceOpacity = if (isDark) 0.28f else 0.36f,
             lensMaxDp = 44f,
             useLens = true,
             chromaticAberration = true,

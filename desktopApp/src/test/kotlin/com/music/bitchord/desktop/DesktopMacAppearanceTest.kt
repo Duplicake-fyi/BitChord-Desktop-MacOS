@@ -71,7 +71,7 @@ class DesktopMacAppearanceTest {
             isDark = true,
             appearance = DesktopMacSystemAppearance(glassTintAmount = MAC_GLASS_TINT_DEFAULT),
         )
-        assertTrue(macDefault.opacity < 0.25f, "Default macOS slider must remain clearly translucent")
+        assertTrue(macDefault.opacity < 0.30f, "Default macOS slider must remain clearly translucent")
     }
 
     @Test
