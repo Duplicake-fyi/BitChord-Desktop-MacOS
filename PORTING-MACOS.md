@@ -131,10 +131,11 @@ sign-in behavior is preserved.
     finishes the button changes to **Relaunch**; clicking it saves and exits BitChord so the helper waits for exit,
     mounts the DMG read-only at a private mountpoint, verifies bundle
     identifier/executable/version, copies the single `.app` beside the installed bundle,
-    swaps atomically with a rollback copy, launches the new launcher directly with a
-    readiness token, and removes the backup only after the updated window acknowledges
-    startup. Any verification or mount failure leaves the installed app untouched; a
-    missing acknowledgment keeps the backup and logs `gui-confirmation-pending`;
+    swaps atomically with a rollback copy, relaunches the new bundle through Launch
+    Services (`/usr/bin/open`) with a readiness token, and removes the backup only after
+    the updated window acknowledges startup. Any verification or mount failure leaves the
+    installed app untouched; a missing acknowledgment keeps the backup and logs
+    `gui-confirmation-pending`;
   - incompatible or non-writable installations fall back to the dialog with the verified
     DMG. Settings → About/Updates exposes the toggle, manual checks, logs and the release
     page. The repository must be public for unauthenticated GitHub API/release access.

@@ -49,6 +49,30 @@ class DesktopMacAutoUpdateTest {
         assertEquals(0, process.exitValue(), "hdiutil create failed")
     }
 
+    private fun unregisterBundle(app: Path) {
+        runCatching {
+            val process = ProcessBuilder(
+                "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                "-u", app.toString(),
+            ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+            process.waitFor(10, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun waitForFile(path: Path, timeoutSeconds: Long = 10): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
+        while (!Files.exists(path) && System.nanoTime() < deadline) Thread.sleep(20)
+        return Files.exists(path)
+    }
+
+    private fun waitForProcessExit(pid: Long, timeoutSeconds: Long = 5) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds)
+        while (ProcessHandle.of(pid).map { it.isAlive }.orElse(false) && System.nanoTime() < deadline) Thread.sleep(20)
+    }
+
+    private fun readinessPid(ready: Path): Long? =
+        Regex("""(?m)^pid=(\d+)$""").find(Files.readString(ready))?.groupValues?.get(1)?.toLong()
+
     @Test fun detectsOnlyAnEnclosingCompleteMacAppBundle() {
         val root = Files.createTempDirectory("mac-bundle-detect")
         try {
@@ -95,12 +119,12 @@ class DesktopMacAutoUpdateTest {
         } finally { root.toFile().deleteRecursively() }
     }
 
-    @Test fun helperLaunchesUpdatedBundleDirectlyConfirmsReadinessAndRemovesBackup() {
+    @Test fun helperRelaunchesUpdatedBundleThroughLaunchServicesConfirmsReadinessAndRemovesBackup() {
         if (!DesktopPlatform.isMac) return
         val root = Files.createTempDirectory("mac-auto-relaunch")
+        val apps = Files.createDirectories(root.resolve("apps"))
+        val current = appBundle(apps, "com.music.bitchord.desktop", "1.11.2.1", "old.txt", "old")
         try {
-            val apps = Files.createDirectories(root.resolve("apps"))
-            val current = appBundle(apps, "com.music.bitchord.desktop", "1.11.2.1", "old.txt", "old")
             val sourceRoot = Files.createDirectories(root.resolve("source"))
             val staged = appBundle(sourceRoot, "com.music.bitchord.desktop", "1.11.3.9", "new.txt", "new")
             Files.writeString(staged.resolve("Contents/MacOS/BitChord"), """
@@ -119,18 +143,169 @@ class DesktopMacAutoUpdateTest {
             val helper = operation.resolve("update.sh")
             javaClass.getResourceAsStream("/updater/macos-update.sh")!!.use { Files.copy(it, helper) }
             val backup = current.resolveSibling(current.fileName.toString() + ".previous-$token")
+            val ready = operation.resolve("window-ready")
             val process = ProcessBuilder(
                 "/bin/sh", helper.toString(), "99999999", current.toString(), dmg.toString(), backup.toString(),
-                operation.resolve("window-ready").toString(), token, "1.11.3", operation.toString(),
-                DesktopUpdateDownloader.sha256(dmg), "5", "30", "0.05", "0",
+                ready.toString(), token, "1.11.3", operation.toString(),
+                DesktopUpdateDownloader.sha256(dmg), "5", "60", "0.05", "0",
             ).redirectErrorStream(true).redirectOutput(operation.resolve("runner.log").toFile()).start()
             assertTrue(process.waitFor(60, TimeUnit.SECONDS), "macOS helper timed out")
             assertEquals(0, process.exitValue(), Files.readString(operation.resolve("runner.log")))
             assertEquals("new", Files.readString(current.resolve("new.txt")))
-            assertFalse(Files.exists(backup), "Confirmed direct relaunch must remove the rollback backup")
+            assertFalse(Files.exists(backup), "Confirmed relaunch must remove the rollback backup")
             assertTrue(Files.readString(operation.resolve("completed")).contains("success-gui-confirmed"))
-            assertTrue(Files.readString(operation.resolve("install.log")).contains("relaunch-requested pid="))
-        } finally { root.toFile().deleteRecursively() }
+            val log = Files.readString(operation.resolve("install.log"))
+            assertTrue(log.contains("relaunch-requested pid="))
+            assertTrue(log.contains("launching-updated-app"))
+            if (Files.exists(ready)) readinessPid(ready)?.let { waitForProcessExit(it) }
+        } finally {
+            unregisterBundle(current)
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun helperRestoresAndRelaunchesPreviousBundleWhenUpdatedAppExitsBeforeReadiness() {
+        if (!DesktopPlatform.isMac) return
+        val root = Files.createTempDirectory("mac-auto-rollback")
+        val apps = Files.createDirectories(root.resolve("apps"))
+        val current = appBundle(apps, "com.music.bitchord.desktop", "1.11.2.1", "old.txt", "old")
+        try {
+            Files.writeString(current.resolve("Contents/MacOS/BitChord"), """
+                #!/bin/sh
+                dir=${'$'}{0%/*}
+                printf 'old-relaunched\n' > "${'$'}dir/old-relaunch.txt"
+                exit 0
+            """.trimIndent())
+            current.resolve("Contents/MacOS/BitChord").toFile().setExecutable(true)
+            val sourceRoot = Files.createDirectories(root.resolve("source"))
+            val staged = appBundle(sourceRoot, "com.music.bitchord.desktop", "1.11.3.9", "new.txt", "new")
+            Files.writeString(staged.resolve("Contents/MacOS/BitChord"), "#!/bin/sh\nexit 0\n")
+            staged.resolve("Contents/MacOS/BitChord").toFile().setExecutable(true)
+            val operation = Files.createDirectory(root.resolve("operation"))
+            val dmg = operation.resolve("payload/verified.dmg")
+            createDmg(sourceRoot, dmg)
+            val token = "f".repeat(32)
+            Files.writeString(operation.resolve("request.token"), token)
+            val helper = operation.resolve("update.sh")
+            javaClass.getResourceAsStream("/updater/macos-update.sh")!!.use { Files.copy(it, helper) }
+            val backup = current.resolveSibling(current.fileName.toString() + ".previous-$token")
+            val process = ProcessBuilder(
+                "/bin/sh", helper.toString(), "99999999", current.toString(), dmg.toString(), backup.toString(),
+                operation.resolve("window-ready").toString(), token, "1.11.3", operation.toString(),
+                DesktopUpdateDownloader.sha256(dmg), "5", "60", "0.05", "0",
+            ).redirectErrorStream(true).redirectOutput(operation.resolve("runner.log").toFile()).start()
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS), "macOS helper timed out")
+            assertEquals(1, process.exitValue(), Files.readString(operation.resolve("runner.log")))
+            assertEquals("old", Files.readString(current.resolve("old.txt")))
+            assertFalse(Files.exists(current.resolve("new.txt")))
+            assertFalse(Files.exists(backup), "Restored backup must no longer exist at the backup path")
+            assertFalse(Files.exists(operation.resolve("failed.app")))
+            val marker = current.resolve("Contents/MacOS/old-relaunch.txt")
+            assertTrue(waitForFile(marker), "Previous bundle must be relaunched via Launch Services")
+            assertEquals("old-relaunched", Files.readString(marker).trim())
+            assertTrue(Files.readString(operation.resolve("completed")).contains("relaunch-exited; previous bundle restored"))
+            val log = Files.readString(operation.resolve("install.log"))
+            assertTrue(log.contains("relaunch-requested pid="))
+            assertTrue(log.contains("previous-version-relaunch-requested pid="))
+        } finally {
+            unregisterBundle(current)
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun helperPassesReadinessEnvironmentExactlyToRelaunchedApp() {
+        if (!DesktopPlatform.isMac) return
+        val root = Files.createTempDirectory("mac auto env ")
+        val apps = Files.createDirectories(root.resolve("apps with spaces"))
+        val current = appBundle(apps, "com.music.bitchord.desktop", "1.11.2.1", "old.txt", "old")
+        try {
+            val sourceRoot = Files.createDirectories(root.resolve("source with spaces"))
+            val staged = appBundle(sourceRoot, "com.music.bitchord.desktop", "1.11.3.9", "new.txt", "new")
+            Files.writeString(staged.resolve("Contents/MacOS/BitChord"), """
+                #!/bin/sh
+                dir=${'$'}{0%/*}
+                {
+                    printf 'READY_FILE=%s\n' "${'$'}BITCHORD_UPDATE_READY_FILE"
+                    printf 'TOKEN=%s\n' "${'$'}BITCHORD_UPDATE_TOKEN"
+                    printf 'EXPECTED_VERSION=%s\n' "${'$'}BITCHORD_UPDATE_EXPECTED_VERSION"
+                    printf 'EXPECTED_LAUNCHER=%s\n' "${'$'}BITCHORD_UPDATE_EXPECTED_LAUNCHER"
+                } > "${'$'}dir/env.txt"
+                env | grep '^BITCHORD_UPDATE_' | cut -d= -f1 | sort > "${'$'}dir/env-names.txt"
+                printf 'token=%s\npid=%s\nversion=%s\nlauncher_path=%s\nstate=gui-ready\n' \
+                    "${'$'}BITCHORD_UPDATE_TOKEN" "${'$'}${'$'}" "${'$'}BITCHORD_UPDATE_EXPECTED_VERSION" "${'$'}BITCHORD_UPDATE_EXPECTED_LAUNCHER" \
+                    > "${'$'}BITCHORD_UPDATE_READY_FILE"
+                sleep 1
+            """.trimIndent())
+            staged.resolve("Contents/MacOS/BitChord").toFile().setExecutable(true)
+            val operation = Files.createDirectory(root.resolve("operation with spaces"))
+            val dmg = operation.resolve("payload/verified.dmg")
+            createDmg(sourceRoot, dmg)
+            val token = "e".repeat(32)
+            Files.writeString(operation.resolve("request.token"), token)
+            val helper = operation.resolve("update.sh")
+            javaClass.getResourceAsStream("/updater/macos-update.sh")!!.use { Files.copy(it, helper) }
+            val backup = current.resolveSibling(current.fileName.toString() + ".previous-$token")
+            val ready = operation.resolve("window-ready")
+            val process = ProcessBuilder(
+                "/bin/sh", helper.toString(), "99999999", current.toString(), dmg.toString(), backup.toString(),
+                ready.toString(), token, "1.11.3", operation.toString(),
+                DesktopUpdateDownloader.sha256(dmg), "5", "60", "0.05", "0",
+            ).redirectErrorStream(true).redirectOutput(operation.resolve("runner.log").toFile()).start()
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS), "macOS helper timed out")
+            assertEquals(0, process.exitValue(), Files.readString(operation.resolve("runner.log")))
+            val launcher = current.resolve("Contents/MacOS/BitChord")
+            assertTrue(ready.toString().contains(' '), "Test must exercise paths with spaces")
+            assertTrue(launcher.toString().contains(' '), "Test must exercise paths with spaces")
+            val env = Files.readString(current.resolve("Contents/MacOS/env.txt"))
+            assertTrue(env.contains("READY_FILE=$ready\n"), env)
+            assertTrue(env.contains("TOKEN=$token\n"), env)
+            assertTrue(env.contains("EXPECTED_VERSION=1.11.3\n"), env)
+            assertTrue(env.contains("EXPECTED_LAUNCHER=$launcher\n"), env)
+            assertEquals(
+                listOf(
+                    "BITCHORD_UPDATE_EXPECTED_LAUNCHER",
+                    "BITCHORD_UPDATE_EXPECTED_VERSION",
+                    "BITCHORD_UPDATE_READY_FILE",
+                    "BITCHORD_UPDATE_TOKEN",
+                ),
+                Files.readAllLines(current.resolve("Contents/MacOS/env-names.txt")),
+            )
+            if (Files.exists(ready)) readinessPid(ready)?.let { waitForProcessExit(it) }
+        } finally {
+            unregisterBundle(current)
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun macHelperRelaunchesThroughLaunchServicesWithEnvironmentBeforeBundlePath() {
+        val script = javaClass.getResourceAsStream("/updater/macos-update.sh")!!
+            .bufferedReader().use { it.readText() }
+        val openLine = script.lines().firstOrNull { it.trimStart().startsWith("/usr/bin/open -n -W ") }
+        assertNotNull(openLine, "Helper must relaunch the updated bundle via /usr/bin/open -n -W")
+        val appPathIndex = openLine.indexOf("\"\$current\"")
+        assertTrue(appPathIndex > 0, "open command must include the quoted bundle path: $openLine")
+        listOf(
+            "--env \"BITCHORD_UPDATE_READY_FILE=\$ready\"",
+            "--env \"BITCHORD_UPDATE_TOKEN=\$token\"",
+            "--env \"BITCHORD_UPDATE_EXPECTED_VERSION=\$version\"",
+            "--env \"BITCHORD_UPDATE_EXPECTED_LAUNCHER=\$launcher\"",
+        ).forEach { flag ->
+            val index = openLine.indexOf(flag)
+            assertTrue(index in 0 until appPathIndex, "Expected $flag before the bundle path in: $openLine")
+        }
+        assertTrue(openLine.contains("</dev/null >> \"\$operation/launch.log\" 2>&1 &"), openLine)
+        val rollbackLine = script.lines().firstOrNull {
+            it.trimStart().startsWith("/usr/bin/open -n ") && !it.contains("-W")
+        }
+        assertNotNull(rollbackLine, "Rollback must relaunch the restored bundle via /usr/bin/open -n")
+        assertTrue(rollbackLine.contains("\"\$current\""), rollbackLine)
+        assertTrue(rollbackLine.contains("</dev/null >> \"\$operation/launch.log\" 2>&1 &"), rollbackLine)
+        assertFalse(script.contains("\"\$launcher\" </dev/null"), "Helper must not execute the updated launcher directly")
+        assertFalse(script.contains("\"\$current/Contents/MacOS/BitChord\" </dev/null"), "Helper must not execute the restored launcher directly")
+        assertTrue(
+            script.contains("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f \"\$current\""),
+            "Helper should refresh Launch Services registration before relaunch",
+        )
     }
 
     @Test fun checksumMismatchAndInvalidBundleLeaveInstalledAppUntouched() {
