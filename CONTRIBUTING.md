@@ -9,7 +9,7 @@ Thank you for contributing to BitChord. Follow these guidelines to ensure an eff
 ## Branch and Pull Request Workflow
 Always check the repository for the current active version or development branch before starting work.
 
-New work should normally be based on the latest active version or development branch rather than `main`, unless maintainers explicitly instruct otherwise. For example, during the `v1.6.x` release cycle, contributions branch from `v1.6.1`. As new release cycles begin, the target branch will advance accordingly.
+Base new work on `main` unless a maintainer asks for another branch. Keep pull requests focused on the macOS port; upstream Windows/Linux/Android features belong in [BitChord Desktop Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived).
 
 When contributing:
 - Fork the repository and create a descriptive branch (e.g., `fix/streaming-buffer`, `docs/translation-guide`).
@@ -20,38 +20,27 @@ When contributing:
 - Address review feedback promptly and keep discussions focused on technical merits.
 
 ## Development Setup
-The project requires the following tools:
-- **JDK**: Java Development Kit 17 (Eclipse Temurin 17 recommended).
-- **Android SDK**: `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`.
-- **C/C++ NDK & CMake**: CMake 3.22.1+ and Android NDK (for native audio DSP components configured under `app/src/main/cpp`).
-- **Listen Together Backend (Optional)**: Go 1.22+ if developing or testing the party server (`backend/`).
+The macOS port targets **macOS 13+ on Apple Silicon (arm64)** and requires:
+- **JDK**: Java 21 (Eclipse Temurin 21 recommended).
+- **Build tools**: CMake, Ninja and Git (native Automix library and packaging).
+- **Optional**: Android SDK and Go 1.22+ only if working on the shared Android module or the party `backend/`.
 
 ## Build and Test Commands
-Run Gradle commands from the repository root.
+Run Gradle commands from the repository root with `JAVA_HOME` set to JDK 21.
 
-Build:
+Run the desktop app:
 ```bash
-./gradlew assembleDevDebug
+./gradlew :desktopApp:run "-Pbitchord.version=1.11.2"
 ```
 
-Windows:
-```powershell
-.\gradlew.bat assembleDevDebug
-```
-
-Tests:
+Run unit tests:
 ```bash
-./gradlew testDevDebugUnitTest
+./gradlew :shared:jvmTest :desktopRuntime:test :desktopApp:test "-Pbitchord.version=1.11.2"
 ```
 
-Windows:
-```powershell
-.\gradlew.bat testDevDebugUnitTest
-```
-
-Run a specific test:
+Package a DMG:
 ```bash
-./gradlew testDevDebugUnitTest --tests "com.music.bitchord.playback.audio.DirectAudioStreamingRegressionTest"
+./gradlew :desktopApp:packageDmg "-Pbitchord.version=1.11.2"
 ```
 
 ## Code Quality

@@ -1,0 +1,42 @@
+name: Bug report
+description: Report a problem with the macOS port of BitChord Desktop
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. This tracker is for the macOS (Apple Silicon) port only. For Windows, Linux or Android issues, use the upstream [BitChord Desktop Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived) tracker.
+  - type: input
+    id: version
+    attributes:
+      label: BitChord version
+      placeholder: "1.11.2"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac model
+      placeholder: "macOS 15.2, MacBook Air M2"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open ...\n2. Click ...\n3. See ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Logs are in ~/Library/Application Support/BitChord/logs
+    validations:
+      required: false

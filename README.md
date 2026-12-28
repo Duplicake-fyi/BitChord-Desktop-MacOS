@@ -6,12 +6,12 @@ BitChord Desktop for macOS is an unofficial port of [BitChord Desktop Revived](h
 [![Downloads](https://img.shields.io/github/downloads/Duplicake-fyi/BitChord-Desktop-MacOS/total?style=for-the-badge&labelColor=0d1117)](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases)
 [![License](https://img.shields.io/badge/license-GPLv3-blue?style=for-the-badge&labelColor=0d1117)](LICENSE)
 
-<img width="1920" height="1080" alt="BitChord Desktop for macOS screenshot" src="https://github.com/user-attachments/assets/24ecc1e7-9a61-4199-81e4-cee8422c1081" />
+<img width="1920" height="1080" alt="BitChord Desktop for macOS screenshot — YouTube Music desktop client with Liquid Glass interface" src="https://github.com/user-attachments/assets/24ecc1e7-9a61-4199-81e4-cee8422c1081" />
 
 > [!IMPORTANT]
 > **This is not the original BitChord Desktop Revived project.** This repository is an unofficial macOS port by [Duplicake-fyi](https://github.com/Duplicake-fyi). The upstream project is actively developed by Bntagaaa at [github.com/Bntagaaa/BitChord-Desktop-Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived); go there for Windows and Linux builds, Android, upstream features and official releases. This port was created with AI assistance (DeepSeek) from the upstream source code and has no human-written code. See [PORTING-MACOS.md](PORTING-MACOS.md) for details and limitations.
 
-## Download
+## Download BitChord for macOS
 
 Download the latest macOS arm64 DMG from the [Releases page](https://github.com/Duplicake-fyi/BitChord-Desktop-MacOS/releases).
 
@@ -21,7 +21,7 @@ The build is ad-hoc signed and not notarized. On first launch, right-click the a
 xattr -dr com.apple.quarantine /Applications/BitChord.app
 ```
 
-## Highlights
+## Features
 
 - YouTube Music streaming with search, library, playlists, queue and local files.
 - Liquid Glass interface with light and dark themes, animated artwork, fullscreen layouts and a floating mini-player.
@@ -33,7 +33,7 @@ xattr -dr com.apple.quarantine /Applications/BitChord.app
 
 Windows and Linux targets are not maintained in this port. Android builds live in the upstream [BitChord Android Connect releases](https://github.com/Bntagaaa/BitChord-Android-Connect/releases).
 
-## Build from source
+## Build from source on macOS
 
 Requirements: macOS 13+ on Apple Silicon, Java 21 (Temurin recommended), CMake, Ninja and Git.
 
@@ -43,6 +43,20 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ```
 
 Package a DMG with `./gradlew :desktopApp:packageDmg "-Pbitchord.version=1.11.2"`. Full local build and signing steps are in [PORTING-MACOS.md](PORTING-MACOS.md).
+
+## FAQ
+
+**Is BitChord Desktop available for Intel Macs?**
+No. This port targets Apple Silicon (arm64) on macOS 13 or newer only.
+
+**Is there a Windows or Linux version?**
+Yes, from the upstream [BitChord Desktop Revived releases](https://github.com/Bntagaaa/BitChord-Desktop-Revived/releases). This repository only maintains the macOS port.
+
+**Why does macOS block the app or say it cannot be opened?**
+The build is ad-hoc signed and not notarized. Right-click the app and choose **Open**, or run the `xattr` command above to remove the quarantine flag.
+
+**Where should I report a bug?**
+Open an issue here for macOS port problems; report upstream bugs to BitChord Desktop Revived.
 
 ## Credits and license
 

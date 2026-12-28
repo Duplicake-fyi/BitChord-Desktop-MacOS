@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a macOS port improvement or fix
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Upstream features are maintained in [BitChord Desktop Revived](https://github.com/Bntagaaa/BitChord-Desktop-Revived). Use this form for macOS-specific behavior, packaging or porting fixes.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or idea
+      description: What is missing or awkward on macOS?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: false
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac model
+      placeholder: "macOS 15.2, MacBook Air M2"
+    validations:
+      required: false
