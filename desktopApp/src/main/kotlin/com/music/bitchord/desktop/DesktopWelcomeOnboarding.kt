@@ -11,16 +11,18 @@ import java.util.prefs.Preferences
  * Welcome is scoped to an installed/portable copy of BitChord, NOT to the signed-in user.
  *
  * Java Preferences and the Google/Spotify sessions are intentionally shared across copies.
- * Keying onboarding to an executable's location and file identity makes the first launch of
- * a newly extracted portable or newly installed launcher show welcome even with old accounts.
- * A subsequent launch of that same copy does not. Replacing the launcher during an update or
- * reinstall gives it a new file identity and a new first-run welcome.
+ * The marker is keyed to the stable installation path rather than the launcher's file
+ * size/mtime, so updating BitChord in place never replays onboarding. Previously completed
+ * v2 markers (which hashed file metadata) are honoured during migration so the first launch
+ * after upgrading does not show welcome again. A new copy at a different location still gets
+ * its own first-run welcome.
  */
 internal object DesktopWelcomeOnboarding {
     internal data class Launch(val showWelcome: Boolean, val markerKey: String)
 
     private const val PREFERENCES_NODE = "com.music.bitchord.desktop"
-    private const val MARKER_PREFIX = "first_run_install_v2_"
+    private const val MARKER_PREFIX = "first_run_install_v3_"
+    private const val LEGACY_MARKER_PREFIX = "first_run_install_v2_"
     private const val FORCE_WELCOME_ENV = "BITCHORD_SHOW_WELCOME"
 
     /** Capture this once in main(), before other services initialize or write preferences. */
@@ -34,11 +36,25 @@ internal object DesktopWelcomeOnboarding {
     /** Does not write anything: merely looks up the marker for this particular app copy. */
     internal fun inspect(preferences: Preferences, identity: String, forced: Boolean = false): Launch {
         val key = markerKey(identity)
+        val completedHere = preferences.getBoolean(key, false)
+        val migrated = !completedHere && hasLegacyCompletion(preferences)
         return Launch(
-            showWelcome = forced || !preferences.getBoolean(key, false),
+            showWelcome = forced || (!completedHere && !migrated),
             markerKey = key,
         )
     }
+
+    /**
+     * v2 markers were keyed by launcher path + file metadata, which changes on every update.
+     * If any completed v2 marker exists, this profile has already seen welcome; the current
+     * installation then writes its stable v3 marker when onboarding is completed or stays
+     * suppressed through this migration path.
+     */
+    private fun hasLegacyCompletion(preferences: Preferences): Boolean = runCatching {
+        preferences.keys().asSequence().any { key ->
+            key.startsWith(LEGACY_MARKER_PREFIX) && preferences.getBoolean(key, false)
+        }
+    }.getOrDefault(false)
 
     /** Mark this installation only; never sign out or clear the listener's existing profile. */
     fun complete(launch: Launch) = complete(DesktopPersistence().preferences, launch)
@@ -83,8 +99,18 @@ internal object DesktopWelcomeOnboarding {
         val launcher = sequenceOf(appImagePath, launcherPath, processCommand, javaHome)
             .filterNotNull().firstOrNull(String::isNotBlank)
             ?: "unknown-launcher"
-        return runCatching { fileIdentity(Path.of(launcher)) }
+        return runCatching { stableInstallPath(Path.of(launcher)) }
             .getOrDefault(launcher)
+    }
+
+    /** Path only, never file size/mtime: updates replace the binary at the same path. */
+    internal fun stableInstallPath(path: Path): String {
+        val normalized = path.toAbsolutePath().normalize().toString().let { value ->
+            if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+                value.lowercase(Locale.ROOT)
+            } else value
+        }
+        return normalized
     }
 
     /** Creation time detects reinstalls at the same path, even if a copy retains its mtime. */

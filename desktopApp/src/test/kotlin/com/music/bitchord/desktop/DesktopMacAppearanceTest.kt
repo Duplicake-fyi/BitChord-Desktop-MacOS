@@ -63,7 +63,7 @@ class DesktopMacAppearanceTest {
         assertTrue(clear.lensScale > tinted.lensScale)
         assertTrue(clear.highlightScale > tinted.highlightScale)
         assertTrue(clear.opacity < 0.40f, "Clear mode should be glassier than the old opaque-ish tint")
-        assertTrue(tinted.opacity >= clear.opacity * 2.5f, "Tinted mode must be visibly denser than Clear")
+        assertTrue(tinted.opacity >= clear.opacity * 1.4f, "Tinted mode must be visibly denser than Clear")
         val macDefault = resolveDesktopGlassAdaptation(
             baseOpacity = 0.40f,
             baseSaturation = 1.5f,
@@ -71,7 +71,7 @@ class DesktopMacAppearanceTest {
             isDark = true,
             appearance = DesktopMacSystemAppearance(glassTintAmount = MAC_GLASS_TINT_DEFAULT),
         )
-        assertTrue(macDefault.opacity < 0.30f, "Default macOS slider must remain clearly translucent")
+        assertTrue(macDefault.opacity < 0.36f, "Default macOS slider must remain clearly translucent")
     }
 
     @Test

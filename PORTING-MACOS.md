@@ -69,9 +69,10 @@ sign-in behavior is preserved.
     relaunching; the shipped default ICNS is cached and restored when Dark is selected again;
   - clicking the expanded player's cover art toggles the lyrics panel (or returns from
     lyrics/queue to the main player);
-  - Liquid Glass backdrop shaders keep the original stable material (25% resolution,
-    rounded-control refraction, no rectangle refraction) after the more aggressive glass
-    experiment was rolled back because it washed out rectangular chrome over album art;
+  - Liquid Glass backdrop shaders render at 33% resolution with rounded-control refraction
+    only (never applied to rectangular chrome), modest extra vibrancy, stronger specular
+    rims and a subtle top sheen; the material keeps clear legibility over bright album art
+    and only gently adapts opacity/highlight to the macOS Liquid Glass slider;
   - AWT window sizes are logical points on macOS (not multiplied by the Retina 2x
     transform), and stored bounds larger than their monitor fall back to the centred
     1220×780 default so a window cannot reopen screen-sized;
@@ -87,7 +88,9 @@ sign-in behavior is preserved.
   backdrops stay legible.
 - **App icons**: Settings → Appearance → App icon offers fourteen variants. They share the
   same 1024 × 1024 canvas, rounded-square geometry and mark placement, with transparent
-  corners (no white border) and matching 256 × 256 PNG exports.
+  corners (no white border) and matching 256 × 256 PNG exports. Welcome onboarding is keyed
+  to the stable install path (plus a migration check for legacy v2 markers), so replacing
+  the app during an update does not show the welcome/account-connect screen again.
 - **Audio**:
   - playback uses Java Sound `SourceDataLine` (`DesktopAudioSink`) with 48/44.1 kHz
     format negotiation and device selection from Java Sound mixers;
@@ -183,9 +186,11 @@ older SDK (14.2 for Temurin), so this project patches the packaged launcher to m
 again before signing in CI. This keeps macOS 13 compatibility while opting into Liquid
 Glass chrome on macOS 26+. Runtime AppKit measurement then aligns the Compose title-band
 to the actual traffic-light geometry. Compose's own Liquid Glass surfaces are enabled by
-default on macOS (still user-toggleable in Settings → Appearance) and use the original
-stable refraction/vibrancy parameters; the later stronger-glass/adaptation experiment
-was reverted after it broke rectangular chrome.
+default on macOS (still user-toggleable in Settings → Appearance). Rounded controls use
+gentle refraction and rim highlights; rectangular chrome (sidebar, top bars, side panels)
+uses a clearer tint with a subtle top sheen but no lens effect, so bright album artwork
+cannot smear or wash out the UI. Opacity and highlight strength adapt moderately to
+macOS's Liquid Glass tint setting, and Reduce Transparency restores solid surfaces.
 
 Other options researched if a deeper native window migration is ever wanted: Nucleus 3
 (`nucleusApplication`/`DecoratedWindow`, Tao backend), `compose-window-chrome`, VAqua 14,

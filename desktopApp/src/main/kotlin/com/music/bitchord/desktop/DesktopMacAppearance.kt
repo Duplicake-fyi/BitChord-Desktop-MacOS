@@ -152,14 +152,14 @@ internal fun resolveDesktopGlassAdaptation(
     }
     val tint = appearance.glassTintAmount.coerceIn(0f, 1f)
     val clearness = 1f - tint
-    // Make the Clear/Tinted slider visibly change the material without turning dark chrome
-    // transparent enough to lose contrast over bright album artwork.
-    val tintScale = 0.45f + 0.75f * tint
-    var opacity = (baseOpacity * tintScale).coerceIn(0.05f, 0.90f)
-    var saturation = (baseSaturation + 0.30f * clearness).coerceAtMost(2.3f)
-    var contrast = (baseContrast + 0.08f * clearness).coerceIn(0.5f, 1.5f)
-    var lensScale = 1.0f + 0.45f * clearness
-    var highlightScale = 1.0f + 0.50f * clearness
+    // Clear/Tinted changes the material noticeably while keeping dark chrome legible over
+    // bright album artwork (at the default macOS slider the opacity is lowered ~17%).
+    val tintScale = 0.72f + 0.42f * tint
+    var opacity = (baseOpacity * tintScale).coerceIn(0.06f, 0.90f)
+    var saturation = (baseSaturation + 0.16f * clearness).coerceAtMost(2.2f)
+    var contrast = (baseContrast + 0.04f * clearness).coerceIn(0.5f, 1.5f)
+    var lensScale = 0.96f + 0.16f * clearness
+    var highlightScale = 1.0f + 0.35f * clearness
     if (appearance.increaseContrast) {
         opacity = max(opacity, if (isDark) 0.70f else 0.82f)
         saturation = min(saturation, baseSaturation)

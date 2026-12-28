@@ -5,7 +5,6 @@ import java.util.UUID
 import java.util.prefs.Preferences
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -48,24 +47,33 @@ class DesktopWelcomeOnboardingTest {
             assertFalse(DesktopWelcomeOnboarding.inspect(prefs, "C:/Apps/PortableB/BitChord.exe").showWelcome)
         }
 
-    @Test fun `reinstalled or updated launcher at the same path gets a new welcome`() {
+    @Test fun `updated launcher at the same path does not repeat welcome`() {
         val executable = Files.createTempFile("bitchord-test-launcher-", ".exe")
         try {
             Files.writeString(executable, "older copy")
-            val before = DesktopWelcomeOnboarding.fileIdentity(executable)
+            val before = DesktopWelcomeOnboarding.installationIdentity(null, executable.toString(), null, null)
             Files.writeString(executable, "new installed executable with different size")
-            val after = DesktopWelcomeOnboarding.fileIdentity(executable)
-            assertNotEquals(before, after)
+            val after = DesktopWelcomeOnboarding.installationIdentity(null, executable.toString(), null, null)
+            assertEquals(before, after)
             withPreferences { prefs ->
                 DesktopWelcomeOnboarding.complete(
                     prefs, DesktopWelcomeOnboarding.inspect(prefs, before)
                 )
-                assertTrue(DesktopWelcomeOnboarding.inspect(prefs, after).showWelcome)
+                assertFalse(DesktopWelcomeOnboarding.inspect(prefs, after).showWelcome)
             }
         } finally {
             Files.deleteIfExists(executable)
         }
     }
+
+    @Test fun `legacy v2 marker from an older build suppresses welcome after update`() =
+        withPreferences { prefs ->
+            prefs.putBoolean("first_run_install_v2_legacyinstallhash", true)
+            val launch = DesktopWelcomeOnboarding.inspect(prefs, "/Applications/BitChord.app/Contents/MacOS/BitChord")
+            assertFalse(launch.showWelcome)
+            DesktopWelcomeOnboarding.complete(prefs, launch)
+            assertFalse(DesktopWelcomeOnboarding.inspect(prefs, "/Applications/BitChord.app/Contents/MacOS/BitChord").showWelcome)
+        }
 
     @Test fun `AppImage mount changes do not repeat welcome for the same file`() =
         withPreferences { prefs ->
@@ -94,7 +102,7 @@ class DesktopWelcomeOnboardingTest {
             }
         }
 
-    @Test fun `AppImage upgrade is recognized but unrelated account data survives`() =
+    @Test fun `AppImage upgrade keeps welcome completed and unrelated account data survives`() =
         withPreferences { prefs ->
             val appImage = Files.createTempFile("bitchord-appimage-update-", ".AppImage")
             try {
@@ -108,8 +116,8 @@ class DesktopWelcomeOnboardingTest {
                 val identityAfter = DesktopWelcomeOnboarding.installationIdentity(
                     appImage.toString(), "/tmp/.mount_new/usr/bin/BitChord", null, null
                 )
-                assertNotEquals(identityBefore, identityAfter)
-                assertTrue(DesktopWelcomeOnboarding.inspect(prefs, identityAfter).showWelcome)
+                assertEquals(identityBefore, identityAfter)
+                assertFalse(DesktopWelcomeOnboarding.inspect(prefs, identityAfter).showWelcome)
                 assertEquals("keep-me", prefs.get("spotify_spdc_token", ""))
             } finally {
                 Files.deleteIfExists(appImage)
@@ -122,7 +130,7 @@ class DesktopWelcomeOnboardingTest {
             val identity = DesktopWelcomeOnboarding.installationIdentity(
                 null, executable.toString(), "/tmp/unrelated/BitChord", "/opt/jdk"
             )
-            assertEquals(DesktopWelcomeOnboarding.fileIdentity(executable), identity)
+            assertEquals(DesktopWelcomeOnboarding.stableInstallPath(executable), identity)
         } finally {
             Files.deleteIfExists(executable)
         }
