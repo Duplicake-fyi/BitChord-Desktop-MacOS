@@ -389,6 +389,10 @@ JNIEXPORT jfloatArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_na
             }
         }
         if (candidate == nil) return;
+        // Never touch the traffic lights in a fullscreen Space. Re-laying them out while
+        // AppKit is entering/staying fullscreen keeps the title bar stuck visible.
+        if ((candidate.styleMask & NSWindowStyleMaskFullScreen) != 0 ||
+            (NSApp.presentationOptions & NSApplicationPresentationFullScreen) != 0) return;
         NSButton *closeButton = [candidate standardWindowButton:NSWindowCloseButton];
         NSButton *zoomButton = [candidate standardWindowButton:NSWindowZoomButton];
         if (closeButton == nil || zoomButton == nil || closeButton.isHidden || zoomButton.isHidden) return;
@@ -443,6 +447,8 @@ JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeAnc
             }
         }
         if (candidate == nil) return;
+        if ((candidate.styleMask & NSWindowStyleMaskFullScreen) != 0 ||
+            (NSApp.presentationOptions & NSApplicationPresentationFullScreen) != 0) return;
         NSArray<NSButton *> *buttons = @[
             [candidate standardWindowButton:NSWindowCloseButton],
             [candidate standardWindowButton:NSWindowMiniaturizeButton],

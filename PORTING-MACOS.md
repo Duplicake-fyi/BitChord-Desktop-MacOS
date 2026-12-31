@@ -51,7 +51,8 @@ sign-in behavior is preserved.
     windowed mode and returns in fullscreen; AppKit title-bar reads and anchoring are
     marshalled asynchronously to the main queue (with a timeout for the one-off metric
     read) so resize/fullscreen transitions cannot deadlock the AWT event thread when the
-    expanded player exits fullscreen or is minimised;
+    expanded player exits fullscreen or is minimised; traffic-light anchoring is skipped
+    in native fullscreen Spaces so AppKit can keep the title bar hidden;
   - the expanded player's top controls use a compact 30 dp glass pill inside the same band
     (instead of a taller second bar), and fullscreen keeps its normal padded chrome;
   - **Liquid Glass is enabled by default** on macOS (Compose refractive glass for sidebar,

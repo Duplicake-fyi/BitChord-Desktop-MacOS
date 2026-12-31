@@ -115,6 +115,10 @@ private const val MAC_TITLE_BAR_HEIGHT_DP = 22f
 /** True while AppKit is showing this window as a native fullscreen Space on macOS. */
 private fun java.awt.Window.isNativeMacFullscreen(): Boolean {
     if (!DesktopPlatform.isMac || !isShowing) return false
+    // Compose/Skiko reads NSWindowStyleMaskFullScreen straight from AppKit. Prefer it over
+    // geometry heuristics: during a fullscreen Space the menu-bar insets can report zero,
+    // and misdetecting fullscreen makes us re-anchor the traffic lights mid-transition.
+    if (this is ComposeWindow) return placement == WindowPlacement.Fullscreen
     val configuration = graphicsConfiguration ?: return false
     val screen = configuration.bounds
     if (screen.width <= 0 || screen.height <= 0) return false
@@ -327,7 +331,9 @@ private fun desktopMain(
         LaunchedEffect(composeWindow, fullScreen) {
             if (DesktopPlatform.isMac && !fullScreen) {
                 delay(300)
-                withContext(Dispatchers.IO) { DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP) }
+                if (composeWindow.isShowing && !composeWindow.isNativeMacFullscreen()) {
+                    withContext(Dispatchers.IO) { DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP) }
+                }
             }
         }
         DisposableEffect(composeWindow) {
@@ -446,7 +452,9 @@ private fun desktopMain(
                         else -> composeWindow.placement
                     }
                     DesktopWindowMode.adopt(observed)
-                    if (!nativeFullscreen) DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP)
+                    if (!composeWindow.isNativeMacFullscreen()) {
+                        DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP)
+                    }
                 }
                 val componentListener = object : ComponentAdapter() {
                     override fun componentResized(e: ComponentEvent) { sync() }

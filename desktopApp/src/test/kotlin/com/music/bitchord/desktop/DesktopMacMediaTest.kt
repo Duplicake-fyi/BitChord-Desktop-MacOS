@@ -130,6 +130,29 @@ class DesktopMacMediaTest {
     }
 
     @Test
+    fun nativeTrafficLightAnchoringNeverRunsInNativeFullscreen() {
+        val source = listOf(
+            File("../native/macos-media/BitChordMedia.m"),
+            File("native/macos-media/BitChordMedia.m"),
+        ).firstOrNull { it.isFile }?.readText()
+            ?: error("BitChordMedia.m was not found from ${File(".").absolutePath}")
+        for (marker in listOf(
+            "Java_com_music_bitchord_desktop_DesktopMacMedia_nativeTitleBarMetrics",
+            "Java_com_music_bitchord_desktop_DesktopMacMedia_nativeAnchorTrafficLights",
+        )) {
+            val start = source.indexOf(marker)
+            assertTrue(start >= 0, "$marker must exist in BitChordMedia.m")
+            val nextExport = source.indexOf("JNIEXPORT", start + marker.length)
+            val body = source.substring(start, if (nextExport > start) nextExport else source.length)
+            assertTrue(
+                body.contains("NSWindowStyleMaskFullScreen") &&
+                    body.contains("NSApplicationPresentationFullScreen"),
+                "$marker must skip Windows in native fullscreen so the title bar cannot stick",
+            )
+        }
+    }
+
+    @Test
     fun settingApplicationIconWithBundleIconDoesNotCrash() = runBlocking {
         if (!DesktopPlatform.isMac) return@runBlocking
         install()
