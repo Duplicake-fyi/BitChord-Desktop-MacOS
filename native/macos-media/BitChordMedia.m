@@ -429,6 +429,9 @@ JNIEXPORT jfloatArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_na
 }
 
 static NSTimer *gFullscreenChromeTimer = nil;
+static NSApplicationPresentationOptions gSavedPresentationOptions = 0;
+static BOOL gDidModifyPresentationOptions = NO;
+static CFAbsoluteTime gFullscreenStartedAt = 0;
 
 static NSWindow *BChMainWindow(void) {
     NSWindow *candidate = NSApp.mainWindow;
@@ -472,10 +475,23 @@ static void BChHideFullScreenToolbarWindows(NSWindow *mainWindow) {
     }
 }
 
+static void BChForceFullscreenFrame(NSWindow *window) {
+    if (window == nil) return;
+    NSScreen *screen = window.screen ?: [NSScreen mainScreen];
+    if (screen != nil && !NSEqualRects(window.frame, screen.frame)) {
+        [window setFrame:screen.frame display:YES];
+    }
+}
+
 static void BChApplyFullscreenChrome(void) {
     NSWindow *candidate = BChMainWindow();
     if (candidate == nil) return;
     BOOL fullscreen = BChIsNativeFullscreen(candidate);
+    // AWT's window does not reliably advertise native fullscreen support; make sure AppKit
+    // keeps the green button / Space entry as a real fullscreen window.
+    if ((candidate.collectionBehavior & NSWindowCollectionBehaviorFullScreenPrimary) == 0) {
+        candidate.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
+    }
     // The AWT transparent title bar can turn back into an opaque white strip during a
     // native fullscreen Space transition. Re-assert transparency and hide the traffic
     // lights while fullscreen so no title-bar band is ever drawn over the player.
@@ -494,9 +510,30 @@ static void BChApplyFullscreenChrome(void) {
         button.hidden = fullscreen;
     }
     if (fullscreen) {
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        if (gFullscreenStartedAt == 0) gFullscreenStartedAt = now;
+        if (!gDidModifyPresentationOptions) {
+            gSavedPresentationOptions = [NSApp presentationOptions];
+            gDidModifyPresentationOptions = YES;
+        }
+        NSApplicationPresentationOptions options = gSavedPresentationOptions |
+            NSApplicationPresentationFullScreen |
+            NSApplicationPresentationAutoHideDock |
+            NSApplicationPresentationAutoHideMenuBar |
+            NSApplicationPresentationAutoHideToolbar;
+        if ([NSApp presentationOptions] != options) {
+            [NSApp setPresentationOptions:options];
+        }
+        // AppKit can leave a fullscreen window at the visible frame (below the menu bar)
+        // on recent macOS versions. After the Space transition settles, keep the window
+        // covering the whole physical screen so it is true fullscreen with no menu bar.
+        if (now - gFullscreenStartedAt > 0.40) {
+            BChForceFullscreenFrame(candidate);
+        }
         BChHideFullScreenToolbarWindows(candidate);
         // AppKit may recreate or re-show the fullscreen toolbar when the pointer touches
-        // the top edge. Poll only while fullscreen and hide it again immediately.
+        // the top edge, or reset the frame back to the visible frame. Poll only while
+        // fullscreen and re-apply the chrome immediately.
         if (gFullscreenChromeTimer == nil || !gFullscreenChromeTimer.valid) {
             gFullscreenChromeTimer = [NSTimer timerWithTimeInterval:0.20 repeats:YES block:^(NSTimer *timer) {
                 NSWindow *window = BChMainWindow();
@@ -505,13 +542,19 @@ static void BChApplyFullscreenChrome(void) {
                     gFullscreenChromeTimer = nil;
                     return;
                 }
-                BChHideFullScreenToolbarWindows(window);
+                BChApplyFullscreenChrome();
             }];
             [[NSRunLoop mainRunLoop] addTimer:gFullscreenChromeTimer forMode:NSRunLoopCommonModes];
         }
     } else {
         [gFullscreenChromeTimer invalidate];
         gFullscreenChromeTimer = nil;
+        gFullscreenStartedAt = 0;
+        if (gDidModifyPresentationOptions) {
+            [NSApp setPresentationOptions:gSavedPresentationOptions];
+            gSavedPresentationOptions = 0;
+            gDidModifyPresentationOptions = NO;
+        }
     }
 }
 

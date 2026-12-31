@@ -314,6 +314,7 @@ private fun desktopMain(
                     val metrics = withContext(Dispatchers.IO) { DesktopMacMedia.windowMetrics() }
                     if (metrics != null) {
                         DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP)
+                        DesktopMacMedia.syncFullscreenChrome()
                         val anchored = withContext(Dispatchers.IO) { DesktopMacMedia.windowMetrics() }
                         DesktopMacCaptionMetrics.updateFromNative(MAC_TITLE_BAR_HEIGHT_DP * 2f, metrics.leadingEdge)
                         DesktopTrackLog.log(
@@ -369,17 +370,19 @@ private fun desktopMain(
             }
         }
         // Since this code applies placement directly to the peer, WindowState only observes it.
+        fun macObservedPlacement(): WindowPlacement {
+            val nativeFullscreen = composeWindow.isNativeMacFullscreen()
+            return when {
+                nativeFullscreen -> WindowPlacement.Fullscreen
+                DesktopWindowMode.fullScreen.value && composeWindow.placement == WindowPlacement.Fullscreen ->
+                    WindowPlacement.Floating
+                else -> composeWindow.placement
+            }
+        }
         LaunchedEffect(composeWindow) {
             snapshotFlow { state.placement }.collect { observed ->
                 if (DesktopPlatform.isMac) {
-                    val nativeFullscreen = composeWindow.isNativeMacFullscreen()
-                    val target = when {
-                        nativeFullscreen -> WindowPlacement.Fullscreen
-                        DesktopWindowMode.fullScreen.value && composeWindow.placement == WindowPlacement.Fullscreen ->
-                            WindowPlacement.Floating
-                        else -> composeWindow.placement
-                    }
-                    DesktopWindowMode.adopt(target)
+                    DesktopWindowMode.adopt(macObservedPlacement())
                 } else {
                     val actual = if (DesktopPlatform.isLinux) linuxPlacement.placement else composeWindow.placement
                     if (observed == actual) DesktopWindowMode.adopt(observed)
@@ -443,22 +446,13 @@ private fun desktopMain(
                 }
             } else if (DesktopPlatform.isMac) {
                 // The green button / Ctrl+Cmd+F drives AppKit fullscreen directly; Compose's
-                // WindowState does not always report it. A native-fullscreen window exactly
-                // covers its screen's full bounds (including the menu bar area), unlike a
-                // zoomed/maximised floating window.
+                // WindowState does not always report it.
                 val sync = {
                     val nativeFullscreen = composeWindow.isNativeMacFullscreen()
-                    val observed = when {
-                        nativeFullscreen -> WindowPlacement.Fullscreen
-                        DesktopWindowMode.fullScreen.value && composeWindow.placement == WindowPlacement.Fullscreen ->
-                            WindowPlacement.Floating
-                        else -> composeWindow.placement
-                    }
-                    DesktopWindowMode.adopt(observed)
-                    if (!composeWindow.isNativeMacFullscreen()) {
+                    DesktopWindowMode.adopt(macObservedPlacement())
+                    if (!nativeFullscreen) {
                         DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP)
                     }
-                    DesktopMacMedia.syncFullscreenChrome()
                 }
                 val componentListener = object : ComponentAdapter() {
                     override fun componentResized(e: ComponentEvent) { sync() }

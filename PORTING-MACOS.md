@@ -54,7 +54,8 @@ sign-in behavior is preserved.
     expanded player exits fullscreen or is minimised; traffic-light anchoring is skipped
     in native fullscreen Spaces; AppKit's separate `NSToolbarFullScreenWindow` (the source of
     the white strip) is ordered out while fullscreen and the traffic lights are hidden, then
-    restored on exit;
+    restored on exit; the fullscreen window is also forced to the full display frame with
+    dock/menu-bar auto-hide presentation options so it is true fullscreen without the menu bar;
   - the expanded player's top controls use a compact 30 dp glass pill inside the same band
     (instead of a taller second bar), and fullscreen keeps its normal padded chrome;
   - **Liquid Glass is enabled by default** on macOS (Compose refractive glass for sidebar,

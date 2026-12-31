@@ -171,6 +171,10 @@ class DesktopMacMediaTest {
         assertTrue(source.contains("NSWindowStyleMaskFullScreen"), "fullscreen state must come from AppKit")
         assertTrue(source.contains("NSToolbarFullScreenWindow"), "fullscreen must also hide AppKit's separate fullscreen toolbar window")
         assertTrue(source.contains("orderOut:nil"), "the fullscreen toolbar window must be ordered out so its white strip cannot remain")
+        assertTrue(source.contains("NSApplicationPresentationAutoHideMenuBar"), "fullscreen must hide the menu bar")
+        assertTrue(source.contains("NSApplicationPresentationAutoHideDock"), "fullscreen must hide the dock")
+        assertTrue(source.contains("setFrame:screen.frame display:YES"), "fullscreen must cover the full display frame, not the visible frame")
+        assertTrue(source.contains("NSWindowCollectionBehaviorFullScreenPrimary"), "the window must advertise native fullscreen support")
     }
 
     @Test
