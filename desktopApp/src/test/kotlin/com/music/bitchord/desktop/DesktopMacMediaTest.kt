@@ -153,6 +153,24 @@ class DesktopMacMediaTest {
     }
 
     @Test
+    fun nativeFullscreenChromeHidesTrafficLightsAndKeepsTitlebarTransparent() {
+        val source = listOf(
+            File("../native/macos-media/BitChordMedia.m"),
+            File("native/macos-media/BitChordMedia.m"),
+        ).firstOrNull { it.isFile }?.readText()
+            ?: error("BitChordMedia.m was not found from ${File(".").absolutePath}")
+        val marker = "Java_com_music_bitchord_desktop_DesktopMacMedia_nativeSyncFullscreenChrome"
+        val start = source.indexOf(marker)
+        assertTrue(start >= 0, "$marker must exist in BitChordMedia.m")
+        val nextExport = source.indexOf("JNIEXPORT", start + marker.length)
+        val body = source.substring(start, if (nextExport > start) nextExport else source.length)
+        assertTrue(body.contains("setTitlebarAppearsTransparent:YES"), "fullscreen must keep titlebar transparent")
+        assertTrue(body.contains("setTitleVisibility:NSWindowTitleHidden"), "fullscreen must keep title invisible")
+        assertTrue(body.contains("button.hidden = fullscreen"), "fullscreen must hide traffic lights and restore them on exit")
+        assertTrue(body.contains("NSWindowStyleMaskFullScreen"), "fullscreen state must come from AppKit")
+    }
+
+    @Test
     fun settingApplicationIconWithBundleIconDoesNotCrash() = runBlocking {
         if (!DesktopPlatform.isMac) return@runBlocking
         install()

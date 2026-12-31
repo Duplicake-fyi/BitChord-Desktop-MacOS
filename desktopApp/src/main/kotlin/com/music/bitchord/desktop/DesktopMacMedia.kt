@@ -189,6 +189,12 @@ internal object DesktopMacMedia {
             ?.takeIf { it.fileName?.toString()?.endsWith(".app", ignoreCase = true) == true && java.nio.file.Files.isDirectory(it) }
     }
 
+    /** Keeps the native title bar transparent and its traffic lights hidden in fullscreen. */
+    fun syncFullscreenChrome() {
+        if (!DesktopPlatform.isMac || !available) return
+        runCatching { nativeSyncFullscreenChrome() }
+    }
+
     /** Moves the native traffic lights down so they sit at [centerFromTop] points from the window top. */
     fun anchorTrafficLights(centerFromTop: Float) {
         if (!DesktopPlatform.isMac || !available) return
@@ -232,6 +238,7 @@ internal object DesktopMacMedia {
     private external fun nativeAccentColors(): IntArray?
     private external fun nativeMacAppearance(): IntArray?
     private external fun nativeTitleBarMetrics(): FloatArray?
+    private external fun nativeSyncFullscreenChrome()
     private external fun nativeAnchorTrafficLights(centerFromTop: Float)
     private external fun nativeUpdate(
         title: String,

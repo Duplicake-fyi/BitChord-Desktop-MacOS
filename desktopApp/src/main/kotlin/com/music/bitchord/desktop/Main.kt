@@ -329,10 +329,13 @@ private fun desktopMain(
             }
         }
         LaunchedEffect(composeWindow, fullScreen) {
-            if (DesktopPlatform.isMac && !fullScreen) {
-                delay(300)
-                if (composeWindow.isShowing && !composeWindow.isNativeMacFullscreen()) {
-                    withContext(Dispatchers.IO) { DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP) }
+            if (DesktopPlatform.isMac) {
+                withContext(Dispatchers.IO) { DesktopMacMedia.syncFullscreenChrome() }
+                if (!fullScreen) {
+                    delay(300)
+                    if (composeWindow.isShowing && !composeWindow.isNativeMacFullscreen()) {
+                        withContext(Dispatchers.IO) { DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP) }
+                    }
                 }
             }
         }
@@ -455,6 +458,7 @@ private fun desktopMain(
                     if (!composeWindow.isNativeMacFullscreen()) {
                         DesktopMacMedia.anchorTrafficLights(MAC_TRAFFIC_LIGHT_CENTER_DP)
                     }
+                    DesktopMacMedia.syncFullscreenChrome()
                 }
                 val componentListener = object : ComponentAdapter() {
                     override fun componentResized(e: ComponentEvent) { sync() }

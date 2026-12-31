@@ -428,6 +428,53 @@ JNIEXPORT jfloatArray JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_na
     return result;
 }
 
+JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeSyncFullscreenChrome(
+    JNIEnv *env,
+    jobject thiz
+) {
+    (void)env;
+    (void)thiz;
+    void (^apply)(void) = ^{
+        NSWindow *candidate = NSApp.mainWindow;
+        if (candidate == nil || !candidate.isVisible) candidate = NSApp.keyWindow;
+        if (candidate == nil || !candidate.isVisible) {
+            for (NSWindow *window in NSApp.windows) {
+                if (window.isVisible && (window.styleMask & NSWindowStyleMaskTitled)) {
+                    candidate = window;
+                    break;
+                }
+            }
+        }
+        if (candidate == nil) return;
+        BOOL fullscreen = (candidate.styleMask & NSWindowStyleMaskFullScreen) != 0 ||
+            (NSApp.presentationOptions & NSApplicationPresentationFullScreen) != 0;
+        // The AWT transparent title bar can turn back into an opaque white strip during a
+        // native fullscreen Space transition. Re-assert transparency and hide the traffic
+        // lights while fullscreen so no title-bar band is ever drawn over the player.
+        [candidate setTitlebarAppearsTransparent:YES];
+        [candidate setTitleVisibility:NSWindowTitleHidden];
+        if (@available(macOS 11.0, *)) {
+            [candidate setTitlebarSeparatorStyle:NSTitlebarSeparatorStyleNone];
+        }
+        NSArray<NSButton *> *buttons = @[
+            [candidate standardWindowButton:NSWindowCloseButton],
+            [candidate standardWindowButton:NSWindowMiniaturizeButton],
+            [candidate standardWindowButton:NSWindowZoomButton],
+        ];
+        for (NSButton *button in buttons) {
+            if (button == nil) continue;
+            button.hidden = fullscreen;
+        }
+    };
+    if ([NSThread isMainThread]) apply(); else dispatch_async(dispatch_get_main_queue(), apply);
+    // AppKit finishes applying the fullscreen style several turns after the request and
+    // can reset the title-bar appearance during the transition; re-apply around it.
+    for (NSNumber *delay in @[@0.05, @0.25, @0.60, @1.20]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), apply);
+    }
+}
+
 JNIEXPORT void JNICALL Java_com_music_bitchord_desktop_DesktopMacMedia_nativeAnchorTrafficLights(
     JNIEnv *env,
     jobject thiz,
