@@ -164,10 +164,13 @@ class DesktopMacMediaTest {
         assertTrue(start >= 0, "$marker must exist in BitChordMedia.m")
         val nextExport = source.indexOf("JNIEXPORT", start + marker.length)
         val body = source.substring(start, if (nextExport > start) nextExport else source.length)
-        assertTrue(body.contains("setTitlebarAppearsTransparent:YES"), "fullscreen must keep titlebar transparent")
-        assertTrue(body.contains("setTitleVisibility:NSWindowTitleHidden"), "fullscreen must keep title invisible")
-        assertTrue(body.contains("button.hidden = fullscreen"), "fullscreen must hide traffic lights and restore them on exit")
-        assertTrue(body.contains("NSWindowStyleMaskFullScreen"), "fullscreen state must come from AppKit")
+        assertTrue(body.contains("BChApplyFullscreenChrome"), "nativeSyncFullscreenChrome must apply the fullscreen chrome")
+        assertTrue(source.contains("setTitlebarAppearsTransparent:YES"), "fullscreen must keep titlebar transparent")
+        assertTrue(source.contains("setTitleVisibility:NSWindowTitleHidden"), "fullscreen must keep title invisible")
+        assertTrue(source.contains("button.hidden = fullscreen"), "fullscreen must hide traffic lights and restore them on exit")
+        assertTrue(source.contains("NSWindowStyleMaskFullScreen"), "fullscreen state must come from AppKit")
+        assertTrue(source.contains("NSToolbarFullScreenWindow"), "fullscreen must also hide AppKit's separate fullscreen toolbar window")
+        assertTrue(source.contains("orderOut:nil"), "the fullscreen toolbar window must be ordered out so its white strip cannot remain")
     }
 
     @Test
